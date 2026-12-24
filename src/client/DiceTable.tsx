@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
 import { isLegalRaise, type Bid, type DiceView, type RoundResult } from '../shared/games/liarsDice'
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
-import { diceOdds } from '../shared/odds'
+import { CountControls, CountOdds } from './CountBid'
 import { GameTable, NextRound } from './GameTable'
-import { OddsLine, displayName, useEzMode } from './common'
+import { displayName } from './common'
 
 const FACE_CHARS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
@@ -16,15 +15,9 @@ function Die({ face, hit, hidden }: { face?: number; hit?: boolean; hidden?: boo
   )
 }
 
+const FACES = [1, 2, 3, 4, 5, 6]
 const bidText = (b: Bid) => `${b.qty} × ${FACE_CHARS[b.face]}`
 const counts = (face: number, die: number, onesWild: boolean) => die === face || (onesWild && face !== 1 && die === 1)
-
-/** Smallest legal raise, used as the default bid-picker selection. */
-function minRaise(bid: Bid | null, onesWild: boolean, total: number): Bid | null {
-  for (let qty = 1; qty <= total; qty++)
-    for (let face = 1; face <= 6; face++) if (isLegalRaise(bid, { qty, face }, onesWild)) return { qty, face }
-  return null
-}
 
 export function DiceTable({ state, room, run }: { state: StateMsg; room: RoomView; run: Run }) {
   const g = state.game as DiceView
@@ -45,7 +38,7 @@ export function DiceTable({ state, room, run }: { state: StateMsg; room: RoomVie
         ),
       })}
       bid={g.bid} bidText={bidText} bidVerb="bids" opening={['open the bidding', 'opens the bidding']}
-      odds={g.bid && <DiceOdds view={g} you={state.you} bid={g.bid} />}
+      odds={g.bid && <CountOdds view={g} you={state.you} bid={g.bid} />}
       reveal={g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
     >
       {me && me.diceCount > 0 && g.phase !== 'over' && (
@@ -54,72 +47,26 @@ export function DiceTable({ state, room, run }: { state: StateMsg; room: RoomVie
           <div className="dice-row">{me.dice?.map((d, i) => <Die key={i} face={d} hit={!!g.bid && counts(g.bid.face, d, g.config.onesWild)} />)}</div>
         </div>
       )}
-      {myTurn && <BidControls view={g} you={state.you} run={run} />}
+      {myTurn && (
+        <CountControls
+          bid={g.bid} total={g.totalDice} faces={FACES} faceText={(f) => FACE_CHARS[f]!} bidText={bidText}
+          legalRaise={(prev, next) => isLegalRaise(prev, next, g.config.onesWild)}
+          odds={(b) => <CountOdds view={g} you={state.you} bid={b} label="Chance your bid is true" />}
+          liarTitle="The bid is too high. If you're right the bidder loses a die; if not, you do" run={run}
+          extra={g.config.spotOn && (
+            <button aria-label="Spot on" title="The bid is exactly right. Get a die back if so, lose one if not" onClick={() => run({ t: 'game:action', action: { type: 'spotOn' } })}>Spot on</button>
+          )}
+        >
+          {g.config.onesWild && (
+            <p className="hint table-hint">
+              1s are wild: they count toward every face except a bid on 1s. To bid 1s, use at least half the quantity
+              (rounded up). To leave 1s, double it plus one.
+            </p>
+          )}
+        </CountControls>
+      )}
     </GameTable>
   )
-}
-
-function BidControls({ view: g, you, run }: { view: DiceView; you: string; run: Run }) {
-  const { onesWild } = g.config
-  // Depend on primitives: every server update sends a fresh `bid` object.
-  const [bq, bf] = [g.bid?.qty, g.bid?.face]
-  const initial = useMemo(
-    () => minRaise(bq ? { qty: bq, face: bf! } : null, onesWild, g.totalDice),
-    [bq, bf, onesWild, g.totalDice],
-  )
-  const [qty, setQty] = useState(initial?.qty ?? 1)
-  const [face, setFace] = useState(initial?.face ?? 2)
-  useEffect(() => {
-    if (initial) { setQty(initial.qty); setFace(initial.face) }
-  }, [initial])
-
-  const legal = (f: number, q = qty) => q >= 1 && q <= g.totalDice && isLegalRaise(g.bid, { qty: q, face: f }, onesWild)
-
-  return (
-    <div className="card controls">
-      <div className="row">
-        <span>Quantity</span>
-        <button className="step" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
-        <span className="qty">{qty}</span>
-        <button className="step" onClick={() => setQty((q) => Math.min(g.totalDice, q + 1))}>+</button>
-      </div>
-      <div className="faces">
-        {[1, 2, 3, 4, 5, 6].map((f) => (
-          <button key={f} className={`face${face === f ? ' selected' : ''}`} disabled={!legal(f)} onClick={() => setFace(f)}>
-            {FACE_CHARS[f]}
-          </button>
-        ))}
-      </div>
-      {legal(face) && <DiceOdds view={g} you={you} bid={{ qty, face }} label="Chance your bid is true" />}
-      <div className="row actions">
-        <button className="primary" disabled={!legal(face)} onClick={() => run({ t: 'game:action', action: { type: 'bid', qty, face } })}>
-          Bid {qty} × {FACE_CHARS[face]}
-        </button>
-        {g.bid && (
-          <>
-            <button className="danger" aria-label="Liar!" title="The bid is too high. If you're right the bidder loses a die; if not, you do" onClick={() => run({ t: 'game:action', action: { type: 'call' } })}>Liar!</button>
-            {g.config.spotOn && (
-              <button aria-label="Spot on" title="The bid is exactly right. Get a die back if so, lose one if not" onClick={() => run({ t: 'game:action', action: { type: 'spotOn' } })}>Spot on</button>
-            )}
-          </>
-        )}
-      </div>
-      {onesWild && (
-        <p className="hint table-hint">
-          1s are wild: they count toward every face except a bid on 1s. To bid 1s, use at least half the quantity
-          (rounded up). To leave 1s, double it plus one.
-        </p>
-      )}
-    </div>
-  )
-}
-
-/** EZ mode odds for a dice bid: blind, and counting your own dice if you're playing. */
-function DiceOdds({ view, you, bid, label }: { view: DiceView; you: string; bid: Bid; label?: string }) {
-  const ez = useEzMode()
-  if (!ez) return null
-  const playing = !!view.players.find((p) => p.id === you)?.dice?.length
-  return <OddsLine label={label} blind={diceOdds(view, you, bid, false)} withHand={playing ? diceOdds(view, you, bid, true) : undefined} />
 }
 
 function Reveal({ result: r, view: g, nameOf, you, deadline }: { result: RoundResult; view: DiceView; nameOf: (id: string) => string; you: string; deadline: number | null }) {

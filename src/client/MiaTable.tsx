@@ -4,7 +4,7 @@ import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { miaOdds } from '../shared/odds'
 import { GameTable, NextRound } from './GameTable'
-import { OddsLine, displayName, useEzMode } from './common'
+import { Lives, OddsLine, displayName, useEzMode } from './common'
 
 const FACE_CHARS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
@@ -30,14 +30,7 @@ export function MiaTable({ state, room, run }: { state: StateMsg; room: RoomView
     <GameTable
       game="mia" state={state} room={room} run={run} view={g}
       head={<>Round {g.round} · {alive} players left</>}
-      seat={(p) => ({
-        out: p.lives === 0,
-        body: (
-          <div className="lives" aria-label={`${p.lives} of ${g.config.lives} lives`}>
-            {p.lives === 0 ? <span className="muted">out</span> : '❤️'.repeat(p.lives) + '🖤'.repeat(Math.max(0, g.config.lives - p.lives))}
-          </div>
-        ),
-      })}
+      seat={(p) => ({ out: p.lives === 0, body: <Lives lives={p.lives} of={g.config.lives} /> })}
       bid={g.claim} bidText={(c) => label(c.value)} bidVerb="announces" opening={['roll first', 'rolls first']}
       odds={g.claim && <MiaOdds value={g.claim.value} />}
       waiting={g.hasRolled ? <>{nameOf(g.turnPlayerId)} rolled and is deciding what to announce</> : undefined}

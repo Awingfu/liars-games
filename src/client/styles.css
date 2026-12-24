@@ -82,7 +82,7 @@ button.danger { background: var(--danger); border-color: var(--danger); font-wei
 .lobby .actions, .controls .actions { display: flex; gap: 10px; justify-content: flex-end; }
 .lobby .actions .primary { flex: 1; max-width: 240px; }
 
-.segmented { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.segmented { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .segmented button.selected { border-color: var(--accent); background: #f0c24b22; font-weight: 600; }
 
 /* table */
@@ -168,6 +168,21 @@ button.danger { background: var(--danger); border-color: var(--danger); font-wei
 .ok { color: var(--ok); }
 .warn { color: #ffb86b; }
 @media (max-width: 480px) { .mia-values { grid-template-columns: repeat(5, 1fr); } }
+
+/* dollar bill */
+.faces.digits { grid-template-columns: repeat(5, 1fr); }
+.digits .face { font-size: 1.4rem; padding: 8px 0; font-variant-numeric: tabular-nums; }
+.bill {
+  display: inline-flex; align-items: center; gap: 2px; padding: 8px 12px; border-radius: 6px;
+  background: #d5e3cd; color: #23402c; border: 2px solid #7fa283; outline: 1px solid #7fa283; outline-offset: -6px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.5rem; font-weight: 700;
+}
+.bill-sign { margin-right: 6px; opacity: 0.55; }
+.bill .digit { min-width: 1.3ch; text-align: center; border-radius: 4px; }
+.bill .digit.hit { background: var(--accent); color: #2b2205; }
+.reveal .bill { font-size: 1.15rem; padding: 6px 10px; }
+.reveal .hands li:has(.bill) { flex-wrap: wrap; }
+.hands li:has(.bill) .hand-name { overflow-wrap: anywhere; }
 
 /* EZ mode */
 .odds { margin-top: 8px; font-size: 0.85rem; color: var(--muted); text-align: center; }

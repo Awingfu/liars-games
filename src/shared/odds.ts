@@ -1,6 +1,6 @@
 import type { Rng } from './engine'
-import type { Bid, DiceView } from './games/liarsDice'
-import { othersCount } from './games/liarsDiceBot'
+import type { Bid } from './games/liarsDice'
+import { matchChance, othersCount, type CountView } from './games/liarsDiceBot'
 import { fullDeck, type Card, type Claim, type PokerView } from './games/liarsPoker'
 import { holds, summarize, unseenCards } from './games/liarsPokerBot'
 import { MIA_VALUES, miaChance, miaRank } from './games/mia'
@@ -25,8 +25,8 @@ function atLeast(n: number, p: number, k: number): number {
   return Math.min(1, sum)
 }
 
-export function diceOdds(view: DiceView, me: string, bid: Bid, withHand: boolean): number {
-  const p = view.config.onesWild && bid.face !== 1 ? 1 / 3 : 1 / 6
+export function diceOdds(view: CountView, me: string, bid: Bid, withHand: boolean): number {
+  const p = matchChance(view, bid.face)
   const mine = view.players.find((pl) => pl.id === me)?.dice
   if (!withHand || !mine) return atLeast(view.totalDice, p, bid.qty)
   const known = mine.filter((d) => d === bid.face || (view.config.onesWild && bid.face !== 1 && d === 1)).length

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { GAME_TYPES, type GameType } from './constants'
 import type { PlayerId } from './engine'
 import { BOT_LEVELS, type BotLevel } from './games/botStyle'
+import type { BillView } from './games/dollarBill'
 import type { DiceView } from './games/liarsDice'
 import type { MiaView } from './games/mia'
 import type { PokerView } from './games/liarsPoker'
@@ -23,11 +24,16 @@ export const MiaConfigSchema = z.object({
   lives: z.number().int().min(1).max(6),
 })
 
+export const BillConfigSchema = z.object({
+  lives: z.number().int().min(1).max(6),
+})
+
 export const RoomSettingsSchema = z.object({
   game: z.enum(GAME_TYPES),
   dice: DiceConfigSchema,
   poker: PokerConfigSchema,
   mia: MiaConfigSchema.default({ lives: 3 }),
+  bill: BillConfigSchema.default({ lives: 3 }),
   /** 0 = no turn timer. */
   turnSeconds: z.number().int().min(0).max(300),
   /** Randomize seating order when the game starts. */
@@ -70,9 +76,19 @@ export const MiaActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('giveUp') }),
 ])
 
+export const BillActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('bid'), qty: z.number().int(), face: z.number().int() }),
+  z.object({ type: z.literal('call') }),
+])
+
 /** `game:action` payloads are validated against the schema of the game being played. */
-export const ACTION_SCHEMAS = { dice: DiceActionSchema, poker: PokerActionSchema, mia: MiaActionSchema } satisfies Record<GameType, z.ZodTypeAny>
-export type GameAction = z.infer<typeof DiceActionSchema> | z.infer<typeof PokerActionSchema> | z.infer<typeof MiaActionSchema>
+export const ACTION_SCHEMAS = {
+  dice: DiceActionSchema,
+  poker: PokerActionSchema,
+  mia: MiaActionSchema,
+  bill: BillActionSchema,
+} satisfies Record<GameType, z.ZodTypeAny>
+export type GameAction = z.infer<(typeof ACTION_SCHEMAS)[GameType]>
 
 /** Every client → server message, sent on the `c2s` event with an ack callback. */
 export const ClientMsg = z.discriminatedUnion('t', [
@@ -130,7 +146,7 @@ export interface RoomView {
 export interface StateMsg {
   you: PlayerId
   room: RoomView | null
-  game: DiceView | PokerView | MiaView | null
+  game: DiceView | PokerView | MiaView | BillView | null
 }
 
 /** Server → client `session` event, sent on connect. */
@@ -144,6 +160,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   dice: { startingDice: 5, onesWild: false, spotOn: true },
   poker: { startingCards: 1, maxCards: 5 },
   mia: { lives: 3 },
+  bill: { lives: 3 },
   turnSeconds: 45,
   shuffleSeats: false,
   ezMode: false,

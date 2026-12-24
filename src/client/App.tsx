@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GAME_NAMES, GAME_TYPES, MAX_PLAYERS } from '../shared/constants'
 // Types only: a value import from protocol.ts would pull zod into the bundle.
 import type { ClientMsg, RoomSettings, RoomView, StateMsg } from '../shared/protocol'
+import { BillTable } from './BillTable'
 import { DiceTable } from './DiceTable'
 import { MiaTable } from './MiaTable'
 import { PokerTable } from './PokerTable'
@@ -61,6 +62,8 @@ export function App() {
             <PokerTable state={state} room={state.room} run={run} />
           ) : state.game?.game === 'mia' ? (
             <MiaTable state={state} room={state.room} run={run} />
+          ) : state.game?.game === 'bill' ? (
+            <BillTable state={state} room={state.room} run={run} />
           ) : (
             <DiceTable state={state} room={state.room} run={run} />
           )}
@@ -210,12 +213,7 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
           </div>
           {room.settings.game === 'mia' ? (
             <>
-              <label>
-                Lives
-                <select value={room.settings.mia.lives} onChange={(e) => update({ mia: { lives: Number(e.target.value) } })}>
-                  {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
+              <LivesSelect value={room.settings.mia.lives} onChange={(lives) => update({ mia: { lives } })} />
               <TimerSelect value={room.settings.turnSeconds} onChange={(turnSeconds) => update({ turnSeconds })} />
               <div className="option">
                 <p className="hint flush">
@@ -223,6 +221,18 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
                   The next player believes it and rolls to beat it, or calls Liar. Whoever's wrong loses a life.
                   Low to high: 31, 32, 41 … 65, then pairs 1-1 … 6-6, then Mia (2-1). Against Mia you can give up
                   (lose 1) or call, but calling a real Mia costs 2.
+                </p>
+              </div>
+            </>
+          ) : room.settings.game === 'bill' ? (
+            <>
+              <LivesSelect value={room.settings.bill.lives} onChange={(lives) => update({ bill: { lives } })} />
+              <TimerSelect value={room.settings.turnSeconds} onChange={(turnSeconds) => update({ turnSeconds })} />
+              <div className="option">
+                <p className="hint flush">
+                  Everyone gets a bill with 8 random digits. Bid how many of a digit there are across all the bills, like
+                  "four 7s". Each bid needs more digits, or the same number of a higher digit (0 is lowest, 9 highest).
+                  Think it's too high? Call Liar. Whoever's wrong loses a life, then everyone gets a new bill.
                 </p>
               </div>
             </>
@@ -337,6 +347,17 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
         )}
       </div>
     </div>
+  )
+}
+
+function LivesSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <label>
+      Lives
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+    </label>
   )
 }
 

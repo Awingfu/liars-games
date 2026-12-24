@@ -107,7 +107,7 @@ describe('RoomManager bots', () => {
     expect(() => rooms.removeBot('host', 'p2')).toThrow(/No such bot/)
   })
 
-  it.each(['dice', 'poker'] as const)('plays a full game of %s against bots', (game) => {
+  it.each(['dice', 'poker', 'bill'] as const)('plays a full game of %s against bots', (game) => {
     vi.useFakeTimers()
     try {
       const { rooms } = setup()
@@ -118,7 +118,7 @@ describe('RoomManager bots', () => {
       for (let i = 0; i < 2000 && rooms.stateFor('host').game!.phase !== 'over'; i++) {
         const g = rooms.stateFor('host').game! as DiceView | PokerView
         if (g.phase === 'bidding' && g.turnPlayerId === 'host')
-          rooms.act('host', g.bid ? { type: 'call' } : game === 'dice' ? { type: 'bid', qty: 1, face: 2 } : { type: 'bid', claim: { type: 'high', rank: 2 } })
+          rooms.act('host', g.bid ? { type: 'call' } : game === 'poker' ? { type: 'bid', claim: { type: 'high', rank: 2 } } : { type: 'bid', qty: 1, face: 2 })
         else vi.advanceTimersByTime(5000)
       }
       expect(rooms.stateFor('host').game!.phase).toBe('over')

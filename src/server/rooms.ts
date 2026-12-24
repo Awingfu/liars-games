@@ -2,6 +2,8 @@ import { randomInt } from 'node:crypto'
 import { GAME_NAMES, MAX_PLAYERS, type GameType } from '../shared/constants'
 import type { GameEngine, PlayerId, Rng } from '../shared/engine'
 import type { BotLevel } from '../shared/games/botStyle'
+import { dollarBill } from '../shared/games/dollarBill'
+import { billBotAction } from '../shared/games/dollarBillBot'
 import { liarsDice } from '../shared/games/liarsDice'
 import { diceBotAction } from '../shared/games/liarsDiceBot'
 import { liarsPoker } from '../shared/games/liarsPoker'
@@ -20,13 +22,14 @@ import {
 /** Rooms hold opaque engine state; each engine only ever sees its own. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEngine = GameEngine<any, any, any, NonNullable<StateMsg['game']>>
-const ENGINES: Record<GameType, AnyEngine> = { dice: liarsDice, poker: liarsPoker, mia }
+const ENGINES: Record<GameType, AnyEngine> = { dice: liarsDice, poker: liarsPoker, mia, bill: dollarBill }
 /** Bot players for each game, given the bot's own redacted view. Games without one can't have bots. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const BOTS: Partial<Record<GameType, (view: any, me: PlayerId, rng: Rng, level: BotLevel) => unknown>> = {
   dice: diceBotAction,
   poker: pokerBotAction,
   mia: miaBotAction,
+  bill: billBotAction,
 }
 
 /** How long a bot "thinks" before moving, so humans can follow along. */

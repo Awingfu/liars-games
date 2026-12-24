@@ -2,6 +2,18 @@ import type { Rng } from '../engine'
 import { BOT_STYLES, NO_SUPPORT_WEIGHT, perceive, random, type BotLevel } from './botStyle'
 import { isLegalRaise, type Bid, type DiceAction, type DiceView } from './liarsDice'
 
+/** What the odds and the bot need to know: any "how many of this face are there" game. */
+export interface CountView extends Pick<DiceView, 'config' | 'players' | 'totalDice' | 'bid' | 'history'> {
+  /** Equally likely faces, lowest first. Default 1–6. */
+  faces?: readonly number[]
+}
+
+const DIE_FACES = [1, 2, 3, 4, 5, 6]
+
+/** Chance that one unseen die counts toward a bid on `face`. */
+export const matchChance = ({ config, faces = DIE_FACES }: CountView, face: number) =>
+  (config.onesWild && face !== 1 ? 2 : 1) / faces.length
+
 /** Binomial(n, p) probability mass function, as an array over 0..n. */
 function binomial(n: number, p: number): number[] {
   const pmf = [(1 - p) ** n]
@@ -19,8 +31,8 @@ function convolve(a: number[], b: number[]): number[] {
  * Distribution of how many of `face` the other players hold. With `readsBids`,
  * a player whose latest bid was on `face` is assumed less likely to hold none.
  */
-export function othersCount(view: DiceView, me: string, face: number, readsBids: boolean): number[] {
-  const p = view.config.onesWild && face !== 1 ? 1 / 3 : 1 / 6
+export function othersCount(view: CountView, me: string, face: number, readsBids: boolean): number[] {
+  const p = matchChance(view, face)
   const lastFace = new Map(view.history.map((b) => [b.by, b.face]))
   let dist = [1]
   for (const pl of view.players) {
@@ -40,7 +52,7 @@ export function othersCount(view: DiceView, me: string, face: number, readsBids:
  * A probabilistic Liar's Dice player. It knows only its own dice (from its
  * redacted view); its difficulty sets how well it judges the odds.
  */
-export function diceBotAction(view: DiceView, me: string, rng: Rng, level: BotLevel = 'normal'): DiceAction {
+export function diceBotAction(view: CountView, me: string, rng: Rng, level: BotLevel = 'normal'): DiceAction {
   const style = BOT_STYLES[level]
   const { onesWild, spotOn } = view.config
   const mine = view.players.find((p) => p.id === me)?.dice ?? []
@@ -61,7 +73,7 @@ export function diceBotAction(view: DiceView, me: string, rng: Rng, level: BotLe
   // Every legal raise, cheapest first. A bid on wild 1s is worth about double.
   const raises: Bid[] = []
   for (let qty = 1; qty <= view.totalDice; qty++)
-    for (let face = 1; face <= 6; face++) if (isLegalRaise(view.bid, { qty, face }, onesWild)) raises.push({ qty, face })
+    for (const face of view.faces ?? DIE_FACES) if (isLegalRaise(view.bid, { qty, face }, onesWild)) raises.push({ qty, face })
   const cost = (b: Bid) => (onesWild && b.face === 1 ? b.qty * 2 : b.qty)
   raises.sort((a, b) => cost(a) - cost(b) || known(b.face) - known(a.face) || a.face - b.face)
 

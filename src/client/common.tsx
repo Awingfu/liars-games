@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { GameType } from '../shared/constants'
 import type { RoomView, ScoreView } from '../shared/protocol'
 import { pct } from '../shared/odds'
 import type { Run } from './App'
@@ -39,7 +40,7 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /** Collapsible explainer for how bots play, shown wherever bots are in the room. */
-export function BotTips({ game }: { game: 'dice' | 'poker' | 'mia' }) {
+export function BotTips({ game }: { game: GameType }) {
   if (game === 'mia')
     return (
       <details className="history bot-tips">
@@ -64,10 +65,10 @@ export function BotTips({ game }: { game: 'dice' | 'poker' | 'mia' }) {
     <details className="history bot-tips">
       <summary>🤖 How the bots play</summary>
       <ul>
-        <li>Bots see only their own {game === 'dice' ? 'dice' : 'cards'}, like you.</li>
+        <li>Bots see only their own {{ dice: 'dice', poker: 'cards', bill: 'bill' }[game]}, like you.</li>
         <li>
-          {game === 'dice'
-            ? "They work out each bid's odds from their own dice and treat everyone else's as random."
+          {game !== 'poker'
+            ? `They work out each bid's odds from their own ${game === 'dice' ? 'dice' : 'digits'} and treat everyone else's as random.`
             : 'They deal out the unseen cards at random hundreds of times and count how often each hand turns up.'}
         </li>
         <li>They make the smallest raise they think is likely enough, or call when that has better odds.</li>
@@ -153,6 +154,15 @@ export function displayName(room: RoomView, id: string | null): string {
   const p = room.players.find((p) => p.id === id)
   if (!p) return room.scores.find((s) => s.id === id)?.name ?? '?'
   return p.bot ? `${p.name} (${p.bot[0]!.toUpperCase()}${p.bot.slice(1)})` : p.name
+}
+
+/** Hearts left, for games played with lives. */
+export function Lives({ lives, of }: { lives: number; of: number }) {
+  return (
+    <div className="lives" aria-label={`${lives} of ${of} lives`}>
+      {lives === 0 ? <span className="muted">out</span> : '❤️'.repeat(lives) + '🖤'.repeat(Math.max(0, of - lives))}
+    </div>
+  )
 }
 
 /** Whether the room has EZ mode on (a lobby setting, the same for everyone). Provided by App around the table. */

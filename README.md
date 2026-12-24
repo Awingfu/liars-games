@@ -32,6 +32,7 @@ src/shared/engine.ts            GameEngine interface + seeded RNG
 src/shared/games/liarsDice.ts   pure rules: init / apply / nextRound / forfeit / viewFor
 src/shared/games/liarsPoker.ts  card version of the same interface
 src/shared/games/mia.ts         Mia (Mäxchen): two dice, lives
+src/shared/games/dollarBill.ts  8-digit bills, bid like dice, lives
 src/shared/games/*Bot.ts        bot strategies; botStyle.ts holds difficulty levels (see Bots)
 src/shared/constants.ts         game list and limits shared with the client (no zod)
 src/shared/turns.ts             whose turn is next, shared by every engine
@@ -71,6 +72,10 @@ with that game's schema from `ACTION_SCHEMAS`.
   high die first; ranking low to high is 31 … 65, then pairs 11 … 66, then Mia (21). Against Mia you can give up
   (lose 1) or call, but calling a real Mia costs 2 lives. A roll that beats the announcement counts as true.
   Setting: lives (1–6).
+- **Dollar Bill** (`dollarBill.ts`): everyone holds a bill with 8 random digits and bids how many of a digit there
+  are across all bills. Raises work as in dice without wilds: more digits, or the same number of a higher digit,
+  0 low to 9 high. Whoever is wrong on a call loses a life, and everyone gets a new bill each round. If someone
+  leaves mid-round, their digits count until it ends. Setting: lives (1–6).
 
 To add another game: implement `GameEngine`, add it to `constants.ts` and its config/action schemas to `protocol.ts`, register it in
 `ENGINES`, and add a table component built on `GameTable` and routed from `App.tsx`.
@@ -107,6 +112,11 @@ never see hidden dice or cards. Bot strategies are registered per game in `BOTS`
   Hard reads announcements: a liar has no roll beating the previous claim and tends to announce one of the next
   3 values, so a minimal step is more suspicious than a jump (Bayes over "rolled exactly this" vs "lied to this").
   Easy sometimes inflates an honest roll.
+
+- **Dollar Bill** (`dollarBillBot.ts`): the dice bot, with a bill treated as eight ten-sided dice (p = 1/10).
+
+Dollar Bill head-to-head (2 players, 3 lives, 1000 games): Normal and Easy are even (50%), Hard beats Normal 55%,
+Hard beats Easy 56%. The levels are closer than in the other games.
 
 Mia head-to-head (3 lives, 3000 games): Normal beats Easy 62%, Hard beats Normal 71%, Hard beats Easy 73%.
 
@@ -151,9 +161,7 @@ steered the other way: bid on what you don't hold and it believes you. Players s
 ## TODO: more games
 
 - [x] **Mia (Mäxchen)**: done, see Games.
-- [ ] **Dollar-bill Liar's Poker**: everyone holds 8 random digits (like a banknote serial number) and bids counts
-  of a digit across all players, e.g. "four 7s". Mechanically Liar's Dice with ten-sided dice and 8 per player,
-  so it can likely reuse `liarsDice.ts` with a faces/count setting.
+- [x] **Dollar-bill Liar's Poker**: done, see Games.
 - [ ] **Cheat (BS / I Doubt It)**: players play cards face down claiming a rank ("two Queens"); anyone can call it.
   If the claim was a lie the player picks up the pile, otherwise the caller does. First to empty their hand wins.
   Reuses the deck and card rendering from Liar's Poker.
