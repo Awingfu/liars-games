@@ -1,4 +1,5 @@
 import type { GameEngine, PlayerId, Result, Rng } from '../engine'
+import { aliveIndexFrom, nextAliveIndex } from '../turns'
 
 /**
  * Mia (Mäxchen). Each turn a player rolls two dice in secret and announces a
@@ -103,14 +104,6 @@ function rollValue(rng: Rng): number {
 
 const alive = (p: MiaPlayer) => p.lives > 0
 
-function nextAliveIndex(players: MiaPlayer[], from: number): number {
-  for (let i = 1; i <= players.length; i++) {
-    const idx = (from + i) % players.length
-    if (alive(players[idx]!)) return idx
-  }
-  return from
-}
-
 /** Lowest value that beats `v` (any value if null), or null if nothing does. */
 export function nextAbove(v: number | null): number | null {
   if (v === null) return MIA_VALUES[0]!
@@ -137,7 +130,7 @@ function resolve(s: MiaState, callerId: PlayerId, kind: MiaResult['kind']): MiaS
   const remaining = players.filter(alive)
   if (remaining.length <= 1)
     return { ...s, players, phase: 'over', rolled: null, lastResult: result, nextStarter: null, winnerId: remaining[0]?.id ?? null }
-  const starter = alive(players[loserIdx]!) ? loserIdx : nextAliveIndex(players, loserIdx)
+  const starter = aliveIndexFrom(players, loserIdx, alive)
   return { ...s, players, phase: 'reveal', rolled: null, lastResult: result, nextStarter: players[starter]!.id }
 }
 
@@ -184,7 +177,7 @@ export const mia: GameEngine<MiaState, MiaAction, MiaConfig, MiaView> = {
         const claim = { value: action.value, by: playerId }
         return {
           ok: true,
-          value: { ...s, claim, cup: s.rolled, rolled: null, history: [...s.history, claim], turn: nextAliveIndex(s.players, s.turn) },
+          value: { ...s, claim, cup: s.rolled, rolled: null, history: [...s.history, claim], turn: nextAliveIndex(s.players, s.turn, alive) },
         }
       }
       case 'call':
@@ -203,7 +196,7 @@ export const mia: GameEngine<MiaState, MiaAction, MiaConfig, MiaView> = {
   nextRound(s, rng) {
     if (s.phase !== 'reveal') return s
     const idx = s.players.findIndex((p) => p.id === s.nextStarter)
-    const turn = idx >= 0 && alive(s.players[idx]!) ? idx : nextAliveIndex(s.players, Math.max(idx, 0))
+    const turn = aliveIndexFrom(s.players, idx, alive)
     return {
       ...s,
       round: s.round + 1,
@@ -228,10 +221,10 @@ export const mia: GameEngine<MiaState, MiaAction, MiaConfig, MiaView> = {
     let { turn, rolled, nextStarter } = s
     if (s.phase === 'bidding' && turn === idx) {
       // The next player picks up the standing claim (or rolls fresh if there is none).
-      turn = nextAliveIndex(players, idx)
+      turn = nextAliveIndex(players, idx, alive)
       rolled = null
     }
-    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx)]!.id
+    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx, alive)]!.id
     return { ...s, players, turn, rolled, nextStarter }
   },
 

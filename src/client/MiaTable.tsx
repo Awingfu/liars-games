@@ -3,7 +3,8 @@ import { MIA, MIA_VALUES, describeMia, miaDice, miaRank, nextAbove, type MiaActi
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { miaOdds } from '../shared/odds'
-import { BotTips, Countdown, GameOver, OddsLine, TableHead, displayName, useEzMode } from './common'
+import { GameTable, NextRound } from './GameTable'
+import { OddsLine, displayName, useEzMode } from './common'
 
 const FACE_CHARS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
@@ -26,68 +27,25 @@ export function MiaTable({ state, room, run }: { state: StateMsg; room: RoomView
   const alive = g.players.filter((p) => p.lives > 0).length
 
   return (
-    <div className="table">
-      <TableHead room={room} you={state.you} run={run}>Round {g.round} · {alive} players left</TableHead>
-
-      <ul className="seats">
-        {g.players.map((p) => {
-          const rp = room.players.find((r) => r.id === p.id)
-          const last = [...g.history].reverse().find((c) => c.by === p.id)
-          return (
-            <li key={p.id} className={[g.turnPlayerId === p.id && 'turn', p.lives === 0 && 'out', !rp?.connected && 'away'].filter(Boolean).join(' ')}>
-              <div className="seat-name">
-                {nameOf(p.id)}
-                {p.id === state.you && <span className="muted"> (you)</span>}
-                {rp?.left ? <span className="muted"> · left</span> : !rp?.connected && <span className="muted"> · away</span>}
-              </div>
-              <div className="lives" aria-label={`${p.lives} of ${g.config.lives} lives`}>
-                {p.lives === 0 ? <span className="muted">out</span> : '❤️'.repeat(p.lives) + '🖤'.repeat(Math.max(0, g.config.lives - p.lives))}
-              </div>
-              {last && g.phase === 'bidding' && <div className="seat-bid">{label(last.value)}</div>}
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className="center-bid">
-        {g.claim ? (
-          <>
-            <div className="muted small">{nameOf(g.claim.by)} announces</div>
-            <div className="big">{label(g.claim.value)}</div>
-            {g.phase === 'bidding' && <MiaOdds value={g.claim.value} />}
-          </>
-        ) : g.phase === 'bidding' ? (
-          <div className="muted">{myTurn ? 'You roll first' : `${nameOf(g.turnPlayerId)} rolls first`}</div>
-        ) : null}
-        {g.phase === 'bidding' && (
-          <div className="turn-line">
-            {myTurn ? (
-              <strong>Your turn</strong>
-            ) : g.hasRolled ? (
-              <>{nameOf(g.turnPlayerId)} rolled and is deciding what to announce</>
-            ) : (
-              <>Waiting for {nameOf(g.turnPlayerId)}</>
-            )}
-            {room.deadline && <> · <Countdown deadline={room.deadline} /></>}
+    <GameTable
+      game="mia" state={state} room={room} run={run} view={g}
+      head={<>Round {g.round} · {alive} players left</>}
+      seat={(p) => ({
+        out: p.lives === 0,
+        body: (
+          <div className="lives" aria-label={`${p.lives} of ${g.config.lives} lives`}>
+            {p.lives === 0 ? <span className="muted">out</span> : '❤️'.repeat(p.lives) + '🖤'.repeat(Math.max(0, g.config.lives - p.lives))}
           </div>
-        )}
-      </div>
-
-      {g.lastResult && <Reveal result={g.lastResult} phase={g.phase} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
-
-      {g.phase === 'over' && <GameOver winnerId={g.winnerId} room={room} you={state.you} run={run} />}
-
+        ),
+      })}
+      bid={g.claim} bidText={(c) => label(c.value)} bidVerb="announces" opening={['roll first', 'rolls first']}
+      odds={g.claim && <MiaOdds value={g.claim.value} />}
+      waiting={g.hasRolled ? <>{nameOf(g.turnPlayerId)} rolled and is deciding what to announce</> : undefined}
+      historyLabel="Announcements"
+      reveal={g.lastResult && <Reveal result={g.lastResult} phase={g.phase} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+    >
       {myTurn && <Controls view={g} run={run} />}
-
-      {g.history.length > 0 && g.phase === 'bidding' && (
-        <details className="history">
-          <summary>Announcements ({g.history.length})</summary>
-          <ol>{g.history.map((c, i) => <li key={i}>{nameOf(c.by)}: {label(c.value)}</li>)}</ol>
-        </details>
-      )}
-
-      {room.players.some((p) => p.bot) && <BotTips game="mia" />}
-    </div>
+    </GameTable>
   )
 }
 
@@ -181,11 +139,7 @@ function Reveal({ result: r, phase, nameOf, you, deadline }: { result: MiaResult
         </>
       )}
       {r.eliminatedId && <p className="muted">{who(r.eliminatedId)} {r.eliminatedId === you ? 'are' : 'is'} out.</p>}
-      {phase === 'reveal' && (
-        <p className="muted small">
-          {deadline ? <>Next round in <Countdown deadline={deadline} urgentAt={0} /></> : 'Next round starting…'}
-        </p>
-      )}
+      {phase === 'reveal' && <NextRound deadline={deadline} />}
     </div>
   )
 }

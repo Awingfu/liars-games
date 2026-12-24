@@ -34,10 +34,12 @@ src/shared/games/liarsPoker.ts  card version of the same interface
 src/shared/games/mia.ts         Mia (Mäxchen): two dice, lives
 src/shared/games/*Bot.ts        bot strategies; botStyle.ts holds difficulty levels (see Bots)
 src/shared/constants.ts         game list and limits shared with the client (no zod)
+src/shared/turns.ts             whose turn is next, shared by every engine
 src/shared/protocol.ts          zod schemas for client→server messages, server→client types
 src/server/rooms.ts             RoomManager: lobby, host, ready, timers, reveal pause, cleanup
 src/server/index.ts             Socket.IO wiring, session tokens, rate limit
 src/client/                     React UI (Home → Lobby → Table)
+src/client/GameTable.tsx        table layout every game shares: seats, bid, turn line, reveal, winner, history
 ```
 
 ## Design rules
@@ -71,7 +73,7 @@ with that game's schema from `ACTION_SCHEMAS`.
   Setting: lives (1–6).
 
 To add another game: implement `GameEngine`, add it to `constants.ts` and its config/action schemas to `protocol.ts`, register it in
-`ENGINES`, and add a table component routed from `App.tsx`.
+`ENGINES`, and add a table component built on `GameTable` and routed from `App.tsx`.
 
 ## Rooms
 

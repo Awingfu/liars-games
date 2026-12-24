@@ -1,4 +1,5 @@
 import type { GameEngine, PlayerId, Result, Rng } from '../engine'
+import { aliveIndexFrom, nextAliveIndex } from '../turns'
 
 export interface DiceConfig {
   startingDice: number
@@ -77,14 +78,6 @@ const alive = (p: DicePlayer) => p.dice.length > 0 && !p.left
 export const totalDice = (s: Pick<DiceState, 'players'>) =>
   s.players.reduce((n, p) => n + p.dice.length, 0)
 
-function nextAliveIndex(players: DicePlayer[], from: number): number {
-  for (let i = 1; i <= players.length; i++) {
-    const idx = (from + i) % players.length
-    if (alive(players[idx]!)) return idx
-  }
-  return from
-}
-
 export function countFace(hands: number[][], face: number, onesWild: boolean): number {
   let n = 0
   for (const hand of hands)
@@ -107,7 +100,7 @@ function finishRound(s: DiceState, result: RoundResult, starterIdx: number): Dic
   if (remaining.length <= 1) {
     return { ...s, phase: 'over', lastResult: result, nextStarter: null, winnerId: remaining[0]?.id ?? null }
   }
-  const starter = alive(s.players[starterIdx]!) ? starterIdx : nextAliveIndex(s.players, starterIdx)
+  const starter = aliveIndexFrom(s.players, starterIdx, alive)
   return { ...s, phase: 'reveal', lastResult: result, nextStarter: s.players[starter]!.id }
 }
 
@@ -173,7 +166,7 @@ export const liarsDice: GameEngine<DiceState, DiceAction, DiceConfig, DiceView> 
         if (!isLegalRaise(s.bid, action, s.config.onesWild))
           return err(s.bid ? 'Bid must be higher than the current bid' : "Can't open on 1s when 1s are wild")
         const bid = { qty, face, by: playerId }
-        return { ok: true, value: { ...s, bid, history: [...s.history, bid], turn: nextAliveIndex(s.players, s.turn) } }
+        return { ok: true, value: { ...s, bid, history: [...s.history, bid], turn: nextAliveIndex(s.players, s.turn, alive) } }
       }
       case 'call':
         if (!s.bid) return err('Nothing to call yet')
@@ -194,7 +187,7 @@ export const liarsDice: GameEngine<DiceState, DiceAction, DiceConfig, DiceView> 
       players,
       round: s.round + 1,
       phase: 'bidding',
-      turn: turn >= 0 && alive(players[turn]!) ? turn : nextAliveIndex(players, Math.max(turn, 0)),
+      turn: aliveIndexFrom(players, turn, alive),
       bid: null,
       history: [],
       lastResult: null,
@@ -213,8 +206,8 @@ export const liarsDice: GameEngine<DiceState, DiceAction, DiceConfig, DiceView> 
     if (remaining.length <= 1)
       return { ...s, players, phase: 'over', nextStarter: null, winnerId: remaining[0]?.id ?? null }
     let { turn, nextStarter } = s
-    if (s.phase === 'bidding' && turn === idx) turn = nextAliveIndex(players, idx)
-    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx)]!.id
+    if (s.phase === 'bidding' && turn === idx) turn = nextAliveIndex(players, idx, alive)
+    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx, alive)]!.id
     return { ...s, players, turn, nextStarter }
   },
 

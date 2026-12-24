@@ -3,7 +3,8 @@ import { isLegalRaise, type Bid, type DiceView, type RoundResult } from '../shar
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { diceOdds } from '../shared/odds'
-import { BotTips, Countdown, GameOver, OddsLine, TableHead, displayName, useEzMode } from './common'
+import { GameTable, NextRound } from './GameTable'
+import { OddsLine, displayName, useEzMode } from './common'
 
 const FACE_CHARS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
@@ -32,71 +33,29 @@ export function DiceTable({ state, room, run }: { state: StateMsg; room: RoomVie
   const myTurn = g.turnPlayerId === state.you
 
   return (
-    <div className="table">
-      <TableHead room={room} you={state.you} run={run}>Round {g.round} · {g.totalDice} dice in play</TableHead>
-
-      <ul className="seats">
-        {g.players.map((p) => {
-          const rp = room.players.find((r) => r.id === p.id)
-          const last = [...g.history].reverse().find((b) => b.by === p.id)
-          return (
-            <li key={p.id} className={[g.turnPlayerId === p.id && 'turn', p.diceCount === 0 && 'out', !rp?.connected && 'away'].filter(Boolean).join(' ')}>
-              <div className="seat-name">
-                {nameOf(p.id)}
-                {p.id === state.you && <span className="muted"> (you)</span>}
-                {rp?.left ? <span className="muted"> · left</span> : !rp?.connected && <span className="muted"> · away</span>}
-              </div>
-              <div className="seat-dice">
-                {p.diceCount === 0 ? <span className="muted">out</span> : Array.from({ length: p.diceCount }, (_, i) => <span key={i} className="pip" />)}
-              </div>
-              {last && g.phase === 'bidding' && <div className="seat-bid">{bidText(last)}</div>}
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className="center-bid">
-        {g.bid ? (
-          <>
-            <div className="muted small">{nameOf(g.bid.by)} bids</div>
-            <div className="big">{bidText(g.bid)}</div>
-            {g.phase === 'bidding' && <DiceOdds view={g} you={state.you} bid={g.bid} />}
-          </>
-        ) : g.phase === 'bidding' ? (
-          <div className="muted">{myTurn ? 'You open the bidding' : `${nameOf(g.turnPlayerId)} opens the bidding`}</div>
-        ) : null}
-        {g.phase === 'bidding' && (
-          <div className="turn-line">
-            {myTurn ? <strong>Your turn</strong> : <>Waiting for {nameOf(g.turnPlayerId)}</>}
-            {room.deadline && <> · <Countdown deadline={room.deadline} /></>}
+    <GameTable
+      game="dice" state={state} room={room} run={run} view={g}
+      head={<>Round {g.round} · {g.totalDice} dice in play</>}
+      seat={(p) => ({
+        out: p.diceCount === 0,
+        body: (
+          <div className="seat-dice">
+            {p.diceCount === 0 ? <span className="muted">out</span> : Array.from({ length: p.diceCount }, (_, i) => <span key={i} className="pip" />)}
           </div>
-        )}
-      </div>
-
-      {g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
-
-      {g.phase === 'over' && (
-        <GameOver winnerId={g.winnerId} room={room} you={state.you} run={run} />
-      )}
-
+        ),
+      })}
+      bid={g.bid} bidText={bidText} bidVerb="bids" opening={['open the bidding', 'opens the bidding']}
+      odds={g.bid && <DiceOdds view={g} you={state.you} bid={g.bid} />}
+      reveal={g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+    >
       {me && me.diceCount > 0 && g.phase !== 'over' && (
         <div className="my-hand">
           <div className="muted small">Your dice</div>
           <div className="dice-row">{me.dice?.map((d, i) => <Die key={i} face={d} hit={!!g.bid && counts(g.bid.face, d, g.config.onesWild)} />)}</div>
         </div>
       )}
-
       {myTurn && <BidControls view={g} you={state.you} run={run} />}
-
-      {g.history.length > 0 && g.phase === 'bidding' && (
-        <details className="history">
-          <summary>Bid history ({g.history.length})</summary>
-          <ol>{g.history.map((b, i) => <li key={i}>{nameOf(b.by)}: {bidText(b)}</li>)}</ol>
-        </details>
-      )}
-
-      {room.players.some((p) => p.bot) && <BotTips game="dice" />}
-    </div>
+    </GameTable>
   )
 }
 
@@ -186,11 +145,7 @@ function Reveal({ result: r, view: g, nameOf, you, deadline }: { result: RoundRe
           </li>
         ))}
       </ul>
-      {g.phase === 'reveal' && (
-        <p className="muted small">
-          {deadline ? <>Next round in <Countdown deadline={deadline} urgentAt={0} /></> : 'Next round starting…'}
-        </p>
-      )}
+      {g.phase === 'reveal' && <NextRound deadline={deadline} />}
     </div>
   )
 }

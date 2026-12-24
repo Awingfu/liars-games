@@ -15,7 +15,8 @@ import {
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { pokerOdds } from '../shared/odds'
-import { BotTips, Countdown, GameOver, OddsLine, TableHead, displayName, useEzMode } from './common'
+import { GameTable, NextRound } from './GameTable'
+import { OddsLine, displayName, useEzMode } from './common'
 
 const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 const ALL_SUITS: Suit[] = [0, 1, 2, 3]
@@ -99,74 +100,34 @@ export function PokerTable({ state, room, run }: { state: StateMsg; room: RoomVi
   const myTurn = g.turnPlayerId === state.you
 
   return (
-    <div className="table">
-      <TableHead room={room} you={state.you} run={run}>
-        Round {g.round} · {g.totalCards} cards in play · out after {g.config.maxCards}
-        {g.decks > 1 && <> · <span className="two-decks" title="Two decks are shuffled together, so duplicate cards (like two A♠) can appear">🂠🂠 2 decks</span></>}
-      </TableHead>
-
-      <ul className="seats">
-        {g.players.map((p) => {
-          const rp = room.players.find((r) => r.id === p.id)
-          const last = [...g.history].reverse().find((b) => b.by === p.id)
-          return (
-            <li key={p.id} className={[g.turnPlayerId === p.id && 'turn', p.cardCount === 0 && 'out', !rp?.connected && 'away'].filter(Boolean).join(' ')}>
-              <div className="seat-name">
-                {nameOf(p.id)}
-                {p.id === state.you && <span className="muted"> (you)</span>}
-                {rp?.left ? <span className="muted"> · left</span> : !rp?.connected && <span className="muted"> · away</span>}
-              </div>
-              <div className="seat-dice">
-                {p.cardCount === 0 ? <span className="muted">out</span> : Array.from({ length: p.cardCount }, (_, i) => <span key={i} className="card-back" />)}
-              </div>
-              {last && g.phase === 'bidding' && <div className="seat-bid">{describeClaim(last.claim)}</div>}
-            </li>
-          )
-        })}
-      </ul>
-
-      <div className="center-bid">
-        {g.bid ? (
-          <>
-            <div className="muted small">{nameOf(g.bid.by)} says there's</div>
-            <div className="big">{describeClaim(g.bid.claim)}</div>
-            {g.phase === 'bidding' && <PokerOdds view={g} you={state.you} claim={g.bid.claim} />}
-          </>
-        ) : g.phase === 'bidding' ? (
-          <div className="muted">{myTurn ? 'You open the bidding' : `${nameOf(g.turnPlayerId)} opens the bidding`}</div>
-        ) : null}
-        {g.phase === 'bidding' && (
-          <div className="turn-line">
-            {myTurn ? <strong>Your turn</strong> : <>Waiting for {nameOf(g.turnPlayerId)}</>}
-            {room.deadline && <> · <Countdown deadline={room.deadline} /></>}
+    <GameTable
+      game="poker" state={state} room={room} run={run} view={g}
+      head={
+        <>
+          Round {g.round} · {g.totalCards} cards in play · out after {g.config.maxCards}
+          {g.decks > 1 && <> · <span className="two-decks" title="Two decks are shuffled together, so duplicate cards (like two A♠) can appear">🂠🂠 2 decks</span></>}
+        </>
+      }
+      seat={(p) => ({
+        out: p.cardCount === 0,
+        body: (
+          <div className="seat-dice">
+            {p.cardCount === 0 ? <span className="muted">out</span> : Array.from({ length: p.cardCount }, (_, i) => <span key={i} className="card-back" />)}
           </div>
-        )}
-      </div>
-
-      {g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
-
-      {g.phase === 'over' && (
-        <GameOver winnerId={g.winnerId} room={room} you={state.you} run={run} />
-      )}
-
+        ),
+      })}
+      bid={g.bid} bidText={(b) => describeClaim(b.claim)} bidVerb="says there's" opening={['open the bidding', 'opens the bidding']}
+      odds={g.bid && <PokerOdds view={g} you={state.you} claim={g.bid.claim} />}
+      reveal={g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+    >
       {me?.hand && me.hand.length > 0 && g.phase === 'bidding' && (
         <div className="my-hand">
           <div className="muted small">Your cards</div>
           <div className="dice-row">{me.hand.map((c, i) => <PlayingCard key={i} card={c} hit={!!g.bid && relevant(g.bid.claim, c)} />)}</div>
         </div>
       )}
-
       {myTurn && <ClaimPicker view={g} you={state.you} run={run} />}
-
-      {g.history.length > 0 && g.phase === 'bidding' && (
-        <details className="history">
-          <summary>Bid history ({g.history.length})</summary>
-          <ol>{g.history.map((b, i) => <li key={i}>{nameOf(b.by)}: {describeClaim(b.claim)}</li>)}</ol>
-        </details>
-      )}
-
-      {room.players.some((p) => p.bot) && <BotTips game="poker" />}
-    </div>
+    </GameTable>
   )
 }
 
@@ -266,11 +227,7 @@ function Reveal({ result: r, view: g, nameOf, you, deadline }: { result: PokerRo
           </li>
         ))}
       </ul>
-      {g.phase === 'reveal' && (
-        <p className="muted small">
-          {deadline ? <>Next round in <Countdown deadline={deadline} urgentAt={0} /></> : 'Next round starting…'}
-        </p>
-      )}
+      {g.phase === 'reveal' && <NextRound deadline={deadline} />}
     </div>
   )
 }

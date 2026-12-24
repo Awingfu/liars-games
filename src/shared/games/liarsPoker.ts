@@ -1,4 +1,5 @@
 import type { GameEngine, PlayerId, Result, Rng } from '../engine'
+import { aliveIndexFrom, nextAliveIndex } from '../turns'
 
 // ---- cards ----
 
@@ -223,14 +224,6 @@ const MAX_DECKS = 2
 export const decksFor = (playerCount: number, maxCards: number) => (playerCount * maxCards > DECK_SIZE ? 2 : 1)
 const alive = (p: PokerPlayer) => p.cardCount > 0
 
-function nextAliveIndex(players: PokerPlayer[], from: number): number {
-  for (let i = 1; i <= players.length; i++) {
-    const idx = (from + i) % players.length
-    if (alive(players[idx]!)) return idx
-  }
-  return from
-}
-
 function deal(players: PokerPlayer[], rng: Rng, decks: number): PokerPlayer[] {
   const deck = shuffledDeck(rng, decks)
   return players.map((p) => ({ ...p, hand: sortHand(deck.splice(0, p.cardCount)) }))
@@ -276,7 +269,7 @@ export const liarsPoker: GameEngine<PokerState, PokerAction, PokerConfig, PokerV
       if (problem) return err(problem)
       if (s.bid && compareClaims(action.claim, s.bid.claim) <= 0) return err('Bid must be higher than the current bid')
       const bid = { claim: action.claim, by: playerId }
-      return { ok: true, value: { ...s, bid, history: [...s.history, bid], turn: nextAliveIndex(s.players, s.turn) } }
+      return { ok: true, value: { ...s, bid, history: [...s.history, bid], turn: nextAliveIndex(s.players, s.turn, alive) } }
     }
 
     if (!s.bid) return err('Nothing to call yet')
@@ -303,7 +296,7 @@ export const liarsPoker: GameEngine<PokerState, PokerAction, PokerConfig, PokerV
     const remaining = players.filter(alive)
     if (remaining.length <= 1)
       return { ok: true, value: { ...s, players, phase: 'over', lastResult: result, winnerId: remaining[0]?.id ?? null } }
-    const starter = alive(players[loserIdx]!) ? loserIdx : nextAliveIndex(players, loserIdx)
+    const starter = aliveIndexFrom(players, loserIdx, alive)
     return { ok: true, value: { ...s, players, phase: 'reveal', lastResult: result, nextStarter: players[starter]!.id } }
   },
 
@@ -316,7 +309,7 @@ export const liarsPoker: GameEngine<PokerState, PokerAction, PokerConfig, PokerV
       players,
       round: s.round + 1,
       phase: 'bidding',
-      turn: idx >= 0 && alive(players[idx]!) ? idx : nextAliveIndex(players, Math.max(idx, 0)),
+      turn: aliveIndexFrom(players, idx, alive),
       bid: null,
       history: [],
       lastResult: null,
@@ -333,8 +326,8 @@ export const liarsPoker: GameEngine<PokerState, PokerAction, PokerConfig, PokerV
     if (remaining.length <= 1)
       return { ...s, players, phase: 'over', nextStarter: null, winnerId: remaining[0]?.id ?? null }
     let { turn, nextStarter } = s
-    if (s.phase === 'bidding' && turn === idx) turn = nextAliveIndex(players, idx)
-    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx)]!.id
+    if (s.phase === 'bidding' && turn === idx) turn = nextAliveIndex(players, idx, alive)
+    if (nextStarter === playerId) nextStarter = players[nextAliveIndex(players, idx, alive)]!.id
     return { ...s, players, turn, nextStarter }
   },
 
