@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { GAME_NAMES, GAME_TYPES, MAX_PLAYERS, type ClientMsg, type RoomSettings, type RoomView, type StateMsg } from '../shared/protocol'
+import { GAME_NAMES, GAME_TYPES, MAX_PLAYERS } from '../shared/constants'
+// Types only: a value import from protocol.ts would pull zod into the bundle.
+import type { ClientMsg, RoomSettings, RoomView, StateMsg } from '../shared/protocol'
 import { DiceTable } from './DiceTable'
 import { MiaTable } from './MiaTable'
 import { PokerTable } from './PokerTable'
