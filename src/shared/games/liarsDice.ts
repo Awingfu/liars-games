@@ -36,6 +36,8 @@ export interface RoundResult {
 interface DicePlayer {
   id: PlayerId
   dice: number[]
+  /** Left mid-round: never plays again, but their dice count until the round is resolved. */
+  left?: boolean
 }
 
 export interface DiceState {
@@ -70,7 +72,7 @@ const FACES = 6
 const rollDice = (n: number, rng: Rng) =>
   Array.from({ length: n }, () => rng.int(FACES) + 1).sort((a, b) => a - b)
 
-const alive = (p: DicePlayer) => p.dice.length > 0
+const alive = (p: DicePlayer) => p.dice.length > 0 && !p.left
 
 export const totalDice = (s: Pick<DiceState, 'players'>) =>
   s.players.reduce((n, p) => n + p.dice.length, 0)
@@ -113,7 +115,7 @@ function resolve(s: DiceState, callerId: PlayerId, kind: RoundResult['kind']): D
   const bid = s.bid!
   const hands = Object.fromEntries(s.players.map((p) => [p.id, [...p.dice]]))
   const actualCount = countFace(Object.values(hands), bid.face, s.config.onesWild)
-  const players = s.players.map((p) => ({ ...p, dice: [...p.dice] }))
+  const players = s.players.map((p) => ({ ...p, dice: p.left ? [] : [...p.dice] }))
   const byId = (id: PlayerId) => players.findIndex((p) => p.id === id)
 
   let loserId: PlayerId | null = null
@@ -203,7 +205,10 @@ export const liarsDice: GameEngine<DiceState, DiceAction, DiceConfig, DiceView> 
   forfeit(s, playerId) {
     const idx = s.players.findIndex((p) => p.id === playerId)
     if (idx < 0 || s.phase === 'over') return s
-    const players = s.players.map((p) => (p.id === playerId ? { ...p, dice: [] } : p))
+    // Mid-round their dice stay in the count, so the standing bid means what it did when it was made.
+    const players = s.players.map((p) =>
+      p.id === playerId ? { ...p, left: true, dice: s.phase === 'bidding' ? p.dice : [] } : p,
+    )
     const remaining = players.filter(alive)
     if (remaining.length <= 1)
       return { ...s, players, phase: 'over', nextStarter: null, winnerId: remaining[0]?.id ?? null }

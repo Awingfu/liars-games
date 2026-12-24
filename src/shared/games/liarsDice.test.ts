@@ -125,6 +125,34 @@ describe('liarsDice engine', () => {
     expect(s.winnerId).toBe('p1')
   })
 
+  it("a leaver's dice count until the round ends, then they are gone", () => {
+    let s = make([[3, 3], [3, 4], [5, 6]])
+    s = ok(E.apply(s, 'p0', { type: 'bid', qty: 3, face: 3 }, rng))
+    s = E.forfeit(s, 'p0')
+    expect(E.viewFor(s, 'p1').totalDice).toBe(6)
+    s = ok(E.apply(s, 'p1', { type: 'call' }, rng))
+    expect(s.lastResult).toMatchObject({ actualCount: 3, loserId: 'p1' })
+    s = E.nextRound(s, rng)
+    expect(s.players.map((p) => p.dice.length)).toEqual([0, 1, 2])
+  })
+
+  it('turns skip a leaver, and calling their false bid costs nobody else', () => {
+    let s = make([[1, 1], [2, 2], [3, 3]])
+    s = ok(E.apply(s, 'p0', { type: 'bid', qty: 1, face: 6 }, rng))
+    s = E.forfeit(s, 'p0')
+    s = ok(E.apply(s, 'p1', { type: 'bid', qty: 2, face: 6 }, rng))
+    s = ok(E.apply(s, 'p2', { type: 'bid', qty: 3, face: 6 }, rng))
+    expect(E.currentPlayer(s)).toBe('p1')
+    s = E.forfeit(s, 'p2')
+    expect(s).toMatchObject({ phase: 'over', winnerId: 'p1' })
+
+    let t = make([[1, 1], [2, 2], [3, 3]])
+    t = ok(E.apply(t, 'p0', { type: 'bid', qty: 1, face: 6 }, rng))
+    t = ok(E.apply(E.forfeit(t, 'p0'), 'p1', { type: 'call' }, rng))
+    expect(t.players.map((p) => p.dice.length)).toEqual([0, 2, 2])
+    expect(E.currentPlayer(E.nextRound(t, rng))).toBe('p1')
+  })
+
   it('timeout opens with a minimal bid, otherwise calls', () => {
     let s = make([[1], [2]], { ...cfg, onesWild: true })
     const a = E.timeoutAction(s)

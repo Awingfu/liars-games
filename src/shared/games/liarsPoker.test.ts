@@ -190,6 +190,17 @@ describe('liarsPoker engine', () => {
     expect(s.winnerId).toBe('p2')
   })
 
+  it('a bidder who leaves is not dealt back in when their bid is called', () => {
+    let s = make(['2c', '3d', '4h'])
+    s = ok(E.apply(s, 'p0', { type: 'bid', claim: { type: 'quads', rank: 14 } }, rng))
+    s = E.forfeit(s, 'p0')
+    s = ok(E.apply(s, 'p1', { type: 'call' }, rng))
+    expect(s.lastResult).toMatchObject({ existed: false, loserId: 'p0', eliminatedId: 'p0' })
+    s = E.nextRound(s, rng)
+    expect(s.players.map((p) => p.hand.length)).toEqual([0, 1, 1])
+    expect(E.currentPlayer(s)).toBe('p1')
+  })
+
   it('timeout opens with the lowest bid, otherwise calls', () => {
     let s = make(['2c', '3d'])
     s = ok(E.apply(s, 'p0', E.timeoutAction(s), rng))

@@ -175,7 +175,7 @@ export interface PokerRoundResult {
   existed: boolean
   hands: Record<PlayerId, Card[]>
   loserId: PlayerId
-  /** Set when the loser went over `maxCards`. */
+  /** Set when the loser went over `maxCards`, or had already left. */
   eliminatedId: PlayerId | null
 }
 
@@ -283,11 +283,12 @@ export const liarsPoker: GameEngine<PokerState, PokerAction, PokerConfig, PokerV
     const pool = s.players.flatMap((p) => p.hand)
     const existed = poolHas(pool, s.bid.claim)
     const loserId = existed ? playerId : s.bid.by
-    const players = s.players.map((p) => (p.id === loserId ? { ...p, cardCount: p.cardCount + 1 } : p))
+    // A bidder who left mid-round is already out: don't deal them back in.
+    const players = s.players.map((p) => (p.id === loserId && alive(p) ? { ...p, cardCount: p.cardCount + 1 } : p))
     const loserIdx = players.findIndex((p) => p.id === loserId)
     const loser = players[loserIdx]!
     let eliminatedId: PlayerId | null = null
-    if (loser.cardCount > s.config.maxCards) {
+    if (!alive(loser) || loser.cardCount > s.config.maxCards) {
       players[loserIdx] = { ...loser, cardCount: 0 }
       eliminatedId = loserId
     }

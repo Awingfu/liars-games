@@ -20,12 +20,17 @@ const io = new Server(http, { maxHttpBufferSize: 10_000 })
 
 const playerRoom = (playerId: string) => `p:${playerId}`
 const rooms = new RoomManager((playerId, msg: StateMsg) => io.to(playerRoom(playerId)).emit('state', msg))
-setInterval(() => rooms.sweep(), 60_000).unref()
 
-/** Session token (secret, kept in localStorage) → public player id. */
+/** Session token (secret, kept in sessionStorage) → public player id. */
 const sessions = new Map<string, string>()
 /** Open socket count per player, so multiple tabs don't flap "connected". */
 const socketCount = new Map<string, number>()
+
+setInterval(() => {
+  rooms.sweep()
+  // Forget sessions with no open tab and no seat to come back to; a returning tab just gets a new one.
+  for (const [token, id] of sessions) if (!socketCount.has(id) && !rooms.roomCodeOf(id)) sessions.delete(token)
+}, 60_000).unref()
 
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token

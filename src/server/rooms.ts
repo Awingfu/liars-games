@@ -37,6 +37,8 @@ const BOT_DELAY_MS = [1200, 2400] as const
 const REVEAL_MS = 5000
 /** Turn limit used for a disconnected player when the room has no timer. */
 const DISCONNECTED_TURN_MS = 60_000
+/** How long a host can be disconnected (e.g. refreshing) before someone else takes over. */
+const HOST_GRACE_MS = 15_000
 const ABANDONED_ROOM_MS = 10 * 60_000
 /** Players plus spectators. */
 const MAX_MEMBERS = 20
@@ -67,6 +69,8 @@ interface Room {
   deadline: number | null
   timer: NodeJS.Timeout | null
   emptySince: number | null
+  /** Pending host handover while the host is disconnected. */
+  hostTimer: NodeJS.Timeout | null
   /** Who is seated in the current game, in seat order. */
   seats: PlayerId[]
   /** Whether the current game's result has been added to `scores`. */
@@ -134,6 +138,7 @@ export class RoomManager {
       deadline: null,
       timer: null,
       emptySince: null,
+      hostTimer: null,
       seats: [],
       scored: false,
       scores: new Map(),
@@ -170,7 +175,7 @@ export class RoomManager {
       room.players.push({ id: playerId, name, connected: true, ready: false, left: false, bot: null, spectator })
       this.roomOf.set(playerId, code)
     }
-    room.emptySince = null
+    this.updatePresence(room)
     this.broadcast(room)
     return playerId
   }
@@ -183,19 +188,19 @@ export class RoomManager {
     if (room.status === 'lobby' || leaver.spectator) {
       room.players = room.players.filter((p) => p.id !== playerId)
     } else {
-      const p = room.players.find((p) => p.id === playerId)!
-      p.left = true
-      p.connected = false
-      room.state = this.engine(room).forfeit(room.state, playerId)
-      this.schedule(room)
+      leaver.left = true
+      leaver.connected = false
+      const engine = this.engine(room)
+      const before = room.state
+      room.state = engine.forfeit(before, playerId)
+      // Leave the clock alone unless this ended the game or passed the turn on.
+      if (engine.phase(room.state) !== engine.phase(before) || engine.currentPlayer(room.state) !== engine.currentPlayer(before))
+        this.schedule(room)
     }
-    if (room.hostId === playerId) {
-      const humans = room.players.filter((p) => !p.left && !p.bot)
-      const next = humans.find((p) => !p.spectator) ?? humans[0]
-      if (next) room.hostId = next.id
-    }
+    if (room.hostId === playerId) this.passHost(room)
     this.send(playerId, { you: playerId, room: null, game: null })
     if (!room.players.some((p) => !p.left && !p.bot)) return this.destroy(room)
+    this.updatePresence(room)
     this.broadcast(room)
   }
 
@@ -257,7 +262,9 @@ export class RoomManager {
   start(playerId: PlayerId) {
     const room = this.hostRoom(playerId)
     if (room.status !== 'lobby') fail('Game already started')
-    const seated = this.seated(room)
+    // Someone who dropped before readying up doesn't hold up the game: they watch this one.
+    const absent = this.seated(room).filter((p) => p.id !== room.hostId && !p.connected && !p.ready)
+    const seated = this.seated(room).filter((p) => !absent.includes(p))
     if (seated.length < 2) fail('Need at least 2 players')
     if (seated.some((p) => p.id !== room.hostId && !p.ready)) fail('Everyone must be ready')
     const game = room.settings.game
@@ -266,6 +273,7 @@ export class RoomManager {
     if (seated.some((p) => p.bot) && !BOTS[game]) fail(`Bots can't play ${GAME_NAMES[game]} yet`)
     const problem = engine.canStart?.(seated.length, config)
     if (problem) fail(problem)
+    for (const p of absent) p.spectator = true
     room.status = 'playing'
     room.playing = game
     const seats = seated.map((p) => p.id)
@@ -319,8 +327,7 @@ export class RoomManager {
     const p = room.players.find((p) => p.id === playerId)
     if (!p || p.left) return
     p.connected = connected
-    if (room.players.every((p) => p.bot || !p.connected)) room.emptySince ??= Date.now()
-    else room.emptySince = null
+    this.updatePresence(room)
     // Without a room timer, a disconnected player's turn still needs a limit.
     if (room.state && room.settings.turnSeconds === 0 && this.engine(room).currentPlayer(room.state) === playerId)
       this.schedule(room)
@@ -334,6 +341,34 @@ export class RoomManager {
   }
 
   // ---- internals ----
+
+  /** After anyone connects, disconnects or leaves: track abandonment and a missing host. */
+  private updatePresence(room: Room) {
+    if (room.players.every((p) => p.bot || !p.connected)) room.emptySince ??= Date.now()
+    else room.emptySince = null
+
+    if (room.players.find((p) => p.id === room.hostId)?.connected) {
+      if (room.hostTimer) clearTimeout(room.hostTimer)
+      room.hostTimer = null
+    } else {
+      room.hostTimer ??= setTimeout(() => {
+        room.hostTimer = null
+        // With nobody here to take over, the next person to connect restarts the wait.
+        if (!room.players.some((p) => !p.bot && p.connected)) return
+        this.passHost(room)
+        this.broadcast(room)
+      }, HOST_GRACE_MS)
+    }
+  }
+
+  /** Give the room to another human, preferring connected ones, then players over spectators. */
+  private passHost(room: Room) {
+    const humans = room.players.filter((p) => !p.left && !p.bot && p.id !== room.hostId)
+    const present = humans.filter((p) => p.connected)
+    const pool = present.length ? present : humans
+    const next = pool.find((p) => !p.spectator) ?? pool[0]
+    if (next) room.hostId = next.id
+  }
 
   /** Arm the right timer for the room's current phase. */
   private schedule(room: Room) {
@@ -408,6 +443,7 @@ export class RoomManager {
 
   private destroy(room: Room) {
     this.clearTimer(room)
+    if (room.hostTimer) clearTimeout(room.hostTimer)
     this.rooms.delete(room.code)
     for (const p of room.players) if (this.roomOf.get(p.id) === room.code) this.roomOf.delete(p.id)
   }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seededRng } from '../shared/engine'
 import type { DiceView } from '../shared/games/liarsDice'
 import type { PokerView } from '../shared/games/liarsPoker'
@@ -259,5 +259,88 @@ describe('RoomManager scoreboard', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('RoomManager leaving and disconnecting', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  /** Alice hosts; the others have joined and are ready. */
+  function table(...ids: string[]) {
+    const { rooms, code } = setup()
+    for (const id of ids) {
+      rooms.join(id, code, id)
+      rooms.setReady(id, true)
+    }
+    const view = (id = 'host') => rooms.stateFor(id)
+    return { rooms, code, view }
+  }
+
+  it("someone else leaving doesn't reset the turn clock, but a turn passing on does", () => {
+    const { rooms, view } = table('bob', 'cara', 'dan')
+    rooms.start('host')
+    const all = ['host', 'bob', 'cara', 'dan']
+    const current = view().game!.turnPlayerId!
+    const deadline = view().room!.deadline!
+    vi.advanceTimersByTime(40_000)
+    const others = all.filter((id) => id !== current)
+    rooms.leave(others[0]!)
+    expect(view(current).room!.deadline).toBe(deadline)
+    rooms.leave(current)
+    expect(view(others[1]).room!.deadline).toBe(Date.now() + 45_000)
+    vi.advanceTimersByTime(45_000)
+    expect((view(others[1]).game as DiceView).bid).not.toBeNull()
+  })
+
+  it('a host who stays disconnected hands over the room; a quick refresh does not', () => {
+    const { rooms, view } = table('bob')
+    rooms.setConnected('host', false)
+    vi.advanceTimersByTime(10_000)
+    rooms.setConnected('host', true)
+    vi.advanceTimersByTime(60_000)
+    expect(view().room!.hostId).toBe('host')
+    rooms.setConnected('host', false)
+    vi.advanceTimersByTime(15_000)
+    expect(view('bob').room!.hostId).toBe('bob')
+  })
+
+  it('whoever returns first takes over if everyone was gone', () => {
+    const { rooms, view } = table('bob')
+    rooms.setConnected('host', false)
+    rooms.setConnected('bob', false)
+    vi.advanceTimersByTime(60_000)
+    rooms.setConnected('bob', true)
+    vi.advanceTimersByTime(15_000)
+    expect(view('bob').room!.hostId).toBe('bob')
+  })
+
+  it('a leaving host is replaced by someone who is connected', () => {
+    const { rooms, view } = table('bob', 'cara')
+    rooms.setConnected('bob', false)
+    rooms.leave('host')
+    expect(view('cara').room!.hostId).toBe('cara')
+  })
+
+  it("an away player who isn't ready watches instead of blocking the start", () => {
+    const { rooms, view } = table('bob', 'cara')
+    rooms.setReady('cara', false)
+    expect(() => rooms.start('host')).toThrow(/ready/)
+    rooms.setConnected('cara', false)
+    rooms.start('host')
+    expect(view().game!.players.map((p) => p.id)).toEqual(['host', 'bob'])
+    rooms.leave('bob')
+    rooms.backToLobby('host')
+    expect(view().room!.players.find((p) => p.id === 'cara')!.spectator).toBe(false)
+  })
+
+  it('cleans up a room when the last connected player leaves', () => {
+    const { rooms, view } = table('bob')
+    rooms.setConnected('bob', false)
+    rooms.leave('host')
+    rooms.sweep(Date.now() + 9 * 60_000)
+    expect(view('bob').room).not.toBeNull()
+    rooms.sweep(Date.now() + 11 * 60_000)
+    expect(view('bob').room).toBeNull()
   })
 })

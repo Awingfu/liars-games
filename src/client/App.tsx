@@ -114,7 +114,9 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
   const me = room.players.find((p) => p.id === state.you)
   const seated = room.players.filter((p) => !p.spectator)
   const watchers = room.players.filter((p) => p.spectator)
-  const canStart = seated.length >= 2 && seated.every((p) => p.id === room.hostId || p.ready)
+  // Same rule as the server: anyone away and not ready sits this game out.
+  const playing = seated.filter((p) => p.id === room.hostId || p.connected || p.ready)
+  const canStart = playing.length >= 2 && playing.every((p) => p.id === room.hostId || p.ready)
   const link = `${location.origin}${location.pathname}?room=${room.code}`
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle')
   const linkRef = useRef<HTMLInputElement>(null)
@@ -324,7 +326,7 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
         )}
         {me?.spectator && !isHost ? null : isHost ? (
           <button className="primary" disabled={!canStart} onClick={() => run({ t: 'game:start' })}>
-            {room.players.length < 2 ? 'Waiting for players…' : canStart ? 'Start game' : 'Waiting for ready…'}
+            {playing.length < 2 ? 'Waiting for players…' : canStart ? 'Start game' : 'Waiting for ready…'}
           </button>
         ) : (
           <button className="primary" onClick={() => run({ t: 'room:ready', ready: !me?.ready })}>
