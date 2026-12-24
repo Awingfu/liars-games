@@ -94,7 +94,8 @@ export function pokerBotAction(view: PokerView, me: string, rng: Rng, level: Bot
   const unseen = unseenCards(mine, view.decks)
   const others = view.players.filter((p) => p.id !== me && p.cardCount > 0)
   const lastClaim = new Map(view.history.map((b) => [b.by, b.claim]))
-  const hidden = Math.min(others.reduce((n, p) => n + p.cardCount, 0), unseen.length)
+  // Not the sum over `others`: cards of a player who left mid-round still count.
+  const hidden = Math.min(view.totalCards - mine.length, unseen.length)
 
   const candidates = view.bid ? ALL_CLAIMS.filter((c) => compareClaims(c, view.bid!.claim) >= 0) : ALL_CLAIMS
   const hits = new Array(candidates.length).fill(0)

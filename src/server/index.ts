@@ -21,7 +21,12 @@ if (process.env.NODE_ENV === 'production') {
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')))
 }
 const http = createServer(app)
-const io = new Server(http, { maxHttpBufferSize: 10_000 })
+const io = new Server(http, {
+  maxHttpBufferSize: 10_000,
+  // Notice a dropped connection within 15s (default 45s), so its seat can be reclaimed by name sooner.
+  pingInterval: 10_000,
+  pingTimeout: 5_000,
+})
 
 const playerRoom = (playerId: string) => `p:${playerId}`
 const rooms = new RoomManager((playerId, msg: StateMsg) => io.to(playerRoom(playerId)).emit('state', msg))

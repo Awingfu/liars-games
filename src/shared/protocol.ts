@@ -122,6 +122,8 @@ export interface RoomView {
   scores: ScoreView[]
   /** Epoch ms when the current turn auto-plays, or when the reveal pause ends and the next round deals. */
   deadline: number | null
+  /** Server clock when this was sent. The client uses it to convert `deadline` to its own clock. */
+  now: number
 }
 
 /** Server → client `state` event: everything this player is allowed to see. */

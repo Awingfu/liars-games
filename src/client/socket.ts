@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
+import { toLocalClock } from '../shared/clock'
 import type { Ack, ClientMsg, SessionMsg, StateMsg } from '../shared/protocol'
 
 // Per-tab session: refreshing keeps your seat, a new tab is a new player
@@ -25,7 +26,7 @@ export function useServerState() {
   const [state, setState] = useState<StateMsg | null>(null)
   const [connected, setConnected] = useState(socket.connected)
   useEffect(() => {
-    const onState = (s: StateMsg) => setState(s)
+    const onState = (s: StateMsg) => setState(toLocalClock(s, Date.now()))
     const onConnect = () => setConnected(true)
     const onDisconnect = () => setConnected(false)
     socket.on('state', onState)

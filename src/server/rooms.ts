@@ -114,6 +114,7 @@ export class RoomManager {
       settings: room.settings,
       scores: [...room.scores.values()].sort((a, b) => b.wins - a.wins || a.games - b.games || a.name.localeCompare(b.name)),
       deadline: room.deadline,
+      now: Date.now(),
     }
     return { you: playerId, room: view, game: room.state ? this.engine(room).viewFor(room.state, playerId) : null }
   }

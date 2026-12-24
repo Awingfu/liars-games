@@ -44,6 +44,14 @@ const view = (hand: string, others: number, bid: Claim | null): PokerView => {
 }
 
 describe('poker bot', () => {
+  it('counts the cards of a player who left mid-round', () => {
+    // 1 card each for me and x, plus 40 from a leaver: a pair of 9s is close to certain.
+    const v = view('2c', 1, { type: 'pair', rank: 9 })
+    v.players.push({ id: 'gone', cardCount: 0, hand: null })
+    v.totalCards += 40
+    for (let seed = 1; seed <= 10; seed++) expect(pokerBotAction(v, 'me', seededRng(seed), 'hard').type).toBe('bid')
+  })
+
   it('lists every claim once, in bidding order', () => {
     expect(ALL_CLAIMS.length).toBe(13 * 4 + 78 + 156 + 10 + 40 + 36)
     for (let i = 1; i < ALL_CLAIMS.length; i++) expect(compareClaims(ALL_CLAIMS[i - 1]!, ALL_CLAIMS[i]!)).toBeLessThan(0)
