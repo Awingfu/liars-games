@@ -50,6 +50,8 @@ src/client/                     React UI (Home → Lobby → Table)
   seat, hand and all. Names held by connected players are refused.
 - **Timers live on the server.** Turn timeout auto-plays (`timeoutAction`: open with 1×2 or call). If the room has no
   timer, a disconnected player still gets 60s. Abandoned rooms are removed after 10 minutes.
+- **Nobody gets stuck.** A host who's disconnected for 15s hands the room to another player. Players who are away and
+  not ready don't block the start; they watch that game instead.
 
 ## Games
 
