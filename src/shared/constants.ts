@@ -10,3 +10,8 @@ export const GAME_NAMES: Record<GameType, string> = {
   mia: 'Mia',
   bill: 'Dollar Bill',
 }
+
+/** How many body shapes and colours a player's character can have; the client draws them. */
+export const LOOK_SHAPES = 8
+export const LOOK_COLORS = 8
+export const LOOK_EXTRAS = ['none', 'glasses', 'eyepatch', 'bowTie', 'topHat', 'partyHat'] as const

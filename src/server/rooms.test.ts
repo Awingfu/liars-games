@@ -40,6 +40,24 @@ describe('RoomManager names', () => {
   })
 })
 
+describe('RoomManager characters', () => {
+  const look = { shape: 3, color: 5, extra: 'topHat' } as const
+
+  it('shows a chosen character to everyone without affecting ready', () => {
+    const { rooms, code } = setup()
+    rooms.join('bob', code, 'Bob')
+    rooms.setReady('bob', true)
+    rooms.setLook('bob', look)
+    expect(rooms.stateFor('host').room!.players[1]).toMatchObject({ look, ready: true })
+    expect(rooms.stateFor('host').room!.players[0]!.look).toBeNull()
+  })
+
+  it('refuses someone who is not in a room', () => {
+    const { rooms } = setup()
+    expect(() => rooms.setLook('stranger', look)).toThrow(/Not in a room/)
+  })
+})
+
 describe('RoomManager seat reclaim', () => {
   it('joining with the name of a disconnected seat takes that seat back', () => {
     const { rooms, code, names } = setup()

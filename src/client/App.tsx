@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GAME_NAMES, GAME_TYPES, MAX_PLAYERS } from '../shared/constants'
 // Types only: a value import from protocol.ts would pull zod into the bundle.
-import type { ClientMsg, RoomSettings, RoomView, StateMsg } from '../shared/protocol'
+import type { ClientMsg, LookChoice, RoomSettings, RoomView, StateMsg } from '../shared/protocol'
 import { BillTable } from './BillTable'
 import { DiceTable } from './DiceTable'
 import { MiaTable } from './MiaTable'
@@ -10,12 +10,19 @@ import { BotTips, EzContext, Scoreboard, copyText } from './common'
 import { BOT_LEVELS, type BotLevel } from '../shared/games/botStyle'
 import { decksFor } from '../shared/games/liarsPoker'
 import { send, useServerState } from './socket'
+import { Scene } from './Scene'
+import { CharacterPicker } from './CharacterPicker'
+import { HUMAN_LOOKS, castLooks, parseChoice } from './looks'
 
 export type Run = (msg: ClientMsg) => Promise<boolean>
 
 const NAME_KEY = 'liars.name'
 const savedName = () => { try { return localStorage.getItem(NAME_KEY) ?? '' } catch { return '' } }
 const saveName = (n: string) => { try { localStorage.setItem(NAME_KEY, n) } catch {} }
+
+const LOOK_KEY = 'liars.look'
+const savedLook = () => { try { return parseChoice(localStorage.getItem(LOOK_KEY)) } catch { return null } }
+const saveLook = (l: LookChoice) => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(l)) } catch {} }
 
 export function App() {
   const { state, connected } = useServerState()
@@ -46,12 +53,9 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1>{state?.room ? GAME_NAMES[state.game?.game ?? state.room.settings.game] : "Liar's Games"}</h1>
-        {!connected && <span className="badge warn">Reconnecting…</span>}
-      </header>
+      {!connected && state && <span className="badge warn reconnecting" role="status">Reconnecting…</span>}
       {!state ? (
-        <p className="muted center">Connecting…</p>
+        <p className="connecting">Connecting…</p>
       ) : !state.room ? (
         <Home run={run} />
       ) : state.room.status === 'lobby' ? (
@@ -74,18 +78,21 @@ export function App() {
   )
 }
 
+const HOME_CAST = [2, 3, 4, 5, 1].map((i) => ({ id: String(i), look: HUMAN_LOOKS[i]!, mood: i === 1 ? 'caught' as const : 'calm' as const }))
+
 function Home({ run }: { run: Run }) {
   const [name, setName] = useState(savedName)
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room') ?? '')
   const valid = name.trim().length > 0
 
-  const go = (msg: ClientMsg) => {
+  const go = async (msg: ClientMsg) => {
     saveName(name.trim())
-    run(msg)
+    const look = savedLook()
+    if ((await run(msg)) && look) run({ t: 'room:look', look })
   }
 
-  return (
-    <div className="card narrow">
+  const form = (
+    <div className="home-form">
       <label>
         Your name
         <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sam" autoFocus />
@@ -112,6 +119,13 @@ function Home({ run }: { run: Run }) {
       </button>
     </div>
   )
+
+  return (
+    <Scene seats={HOME_CAST} dock={form} className="home">
+      <h1 className="logo">Liar's Games</h1>
+      <p className="tagline">Dice, cards and dollar bills. Bluff your friends, or call them out.</p>
+    </Scene>
+  )
 }
 
 function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run }) {
@@ -128,14 +142,33 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
 
   const update = (patch: Partial<RoomSettings>) => run({ t: 'room:settings', settings: { ...room.settings, ...patch } })
   const { dice, poker } = room.settings
+  const cast = castLooks(room.players)
+  const seats = seated.map((p) => ({
+    id: p.id,
+    look: cast.get(p.id)!,
+    className: p.connected ? '' : 'away',
+    plate: (
+      <>
+        <div className="seat-name" title={p.name}>{p.id === state.you ? 'You' : p.name}</div>
+        <div className={`seat-ready${p.bot || p.ready || p.id === room.hostId ? ' yes' : ''}`}>
+          {!p.connected ? 'away' : p.id === room.hostId ? 'host' : p.bot || p.ready ? 'ready' : 'not yet'}
+        </div>
+      </>
+    ),
+  }))
 
   return (
     <div className="lobby">
-      <div className="card">
+      <header className="topbar">
+        <div><h1>{GAME_NAMES[room.settings.game]}</h1><div className="status">Lobby</div></div>
+        <button className="small-btn" onClick={() => run({ t: 'room:leave' })}>Leave</button>
+      </header>
+      <Scene seats={seats}>
         <div className="room-code">
-          <span className="muted">Room code</span>
+          <span>Room code</span>
           <strong>{room.code}</strong>
           <button
+            className="primary"
             onClick={async () => {
               const ok = await copyText(link)
               setCopied(ok ? 'ok' : 'fail')
@@ -154,6 +187,12 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
           aria-label="Invite link"
           onFocus={(e) => e.currentTarget.select()}
         />
+      </Scene>
+
+      <div className="lobby-panels">
+      <div className="card">
+        <CharacterPicker look={cast.get(state.you)!} onChange={(look) => { saveLook(look); run({ t: 'room:look', look }) }} />
+        <h2>Players</h2>
         <ul className="players">
           {seated.map((p) => (
             <li key={p.id} className={p.connected ? '' : 'away'}>
@@ -193,9 +232,8 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
           </button>
         )}
         {room.players.some((p) => p.bot) && <BotTips game={room.settings.game} />}
+        {room.scores.length > 0 && <Scoreboard scores={room.scores} you={state.you} />}
       </div>
-
-      {room.scores.length > 0 && <Scoreboard scores={room.scores} you={state.you} />}
 
       <div className="card">
         <h2>Settings</h2>
@@ -326,9 +364,9 @@ function Lobby({ state, room, run }: { state: StateMsg; room: RoomView; run: Run
         </fieldset>
         {!isHost && <p className="muted small">Only the host can change settings.</p>}
       </div>
+      </div>
 
-      <div className="actions">
-        <button onClick={() => run({ t: 'room:leave' })}>Leave</button>
+      <div className="lobby-actions">
         {me?.spectator ? (
           <button className="primary" disabled={seated.length >= MAX_PLAYERS} onClick={() => run({ t: 'room:spectate', spectator: false })}>
             {seated.length >= MAX_PLAYERS ? 'No free seats' : 'Take a seat'}

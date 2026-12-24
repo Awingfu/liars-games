@@ -3,6 +3,8 @@ import type { GameType } from '../shared/constants'
 import type { RoomView, ScoreView } from '../shared/protocol'
 import { pct } from '../shared/odds'
 import type { Run } from './App'
+import { Character } from './Scene'
+import type { Look } from './looks'
 
 export function Countdown({ deadline, urgentAt = 5 }: { deadline: number; urgentAt?: number }) {
   const [now, setNow] = useState(Date.now())
@@ -90,7 +92,7 @@ export function BotTips({ game }: { game: GameType }) {
 /** Wins per player across every game played in this room. */
 export function Scoreboard({ scores, you }: { scores: ScoreView[]; you: string }) {
   return (
-    <div className="card scoreboard">
+    <div className="scoreboard">
       <h2>Scoreboard</h2>
       <table>
         <thead>
@@ -110,50 +112,58 @@ export function Scoreboard({ scores, you }: { scores: ScoreView[]; you: string }
   )
 }
 
-/** Top line of a game table: status text, a watching badge for spectators, and Leave. */
-export function TableHead({ children, room, you, run }: { children: ReactNode; room: RoomView; you: string; run: Run }) {
+/** Top of a game table: the game, status text, and Leave. */
+export function TableHead({ title, children, room, you, run }: { title: string; children: ReactNode; room: RoomView; you: string; run: Run }) {
   const watching = room.players.find((p) => p.id === you)?.spectator
   const ez = useEzMode()
   return (
-    <div className="table-head">
-      <span>
-        {children}
-        {ez && <> · <span title="Everyone sees the odds that bids are true">EZ mode</span></>}
-      </span>
-      <span className="row">
-        {watching && <span className="watching-badge">Watching · you'll play next game</span>}
-        <button
-          className="small-btn"
-          onClick={() => (watching || confirm('Leave and forfeit this game?')) && run({ t: 'room:leave' })}
-        >
-          Leave
-        </button>
-      </span>
-    </div>
+    <header className="topbar">
+      <div>
+        <h1>{title}</h1>
+        <div className="status">
+          {children}
+          {ez && <> · <span title="Everyone sees the odds that bids are true">EZ mode</span></>}
+        </div>
+      </div>
+      <button
+        className="small-btn"
+        onClick={() => (watching || confirm('Leave and forfeit this game?')) && run({ t: 'room:leave' })}
+      >
+        Leave
+      </button>
+    </header>
   )
 }
 
-/** Winner banner, the room's scoreboard, and the host's way back to the lobby. */
-export function GameOver({ winnerId, room, you, run }: { winnerId: string | null; room: RoomView; you: string; run: Run }) {
+const CONFETTI = Array.from({ length: 18 }, (_, i) => i)
+
+/** Winner, the room's scoreboard, and the host's way back to the lobby. */
+export function GameOver({ winnerId, look, room, you, run }: { winnerId: string | null; look: Look | null; room: RoomView; you: string; run: Run }) {
   const name = displayName(room, winnerId)
   return (
-    <div className="card winner">
-      <div className="big">🏆 {winnerId === you ? 'You win!' : `${name} wins!`}</div>
-      {room.scores.length > 0 && <Scoreboard scores={room.scores} you={you} />}
+    <div className="winner">
+      <div className="confetti" aria-hidden="true">{CONFETTI.map((i) => <i key={i} />)}</div>
+      {look && (
+        <div className="champion">
+          {/* The crown goes where a hat would. */}
+          <Character look={/hat$/i.test(look.extra ?? '') ? { ...look, extra: 'none' } : look} mood="smug" />
+          <svg className="crown" viewBox="0 0 60 36" aria-hidden="true"><path d="M4 34L0 6L16 18L30 0L44 18L60 6L56 34Z" fill="#ffc94a" /><path d="M5 27H55L56 34H4Z" fill="#d99a1c" /></svg>
+        </div>
+      )}
+      <div className="winner-name">{winnerId === you ? 'You win!' : `${name} wins!`}</div>
       {room.hostId === you ? (
         <button className="primary" onClick={() => run({ t: 'game:backToLobby' })}>Back to lobby</button>
       ) : (
         <p className="muted">Waiting for the host to start another game…</p>
       )}
+      {room.scores.length > 0 && <Scoreboard scores={room.scores} you={you} />}
     </div>
   )
 }
 
-/** A player's name as shown at the table; bots carry their level, e.g. "Bot 1 (Hard)". */
+/** A player's name. Bots' levels are shown on their plate at the table. */
 export function displayName(room: RoomView, id: string | null): string {
-  const p = room.players.find((p) => p.id === id)
-  if (!p) return room.scores.find((s) => s.id === id)?.name ?? '?'
-  return p.bot ? `${p.name} (${p.bot[0]!.toUpperCase()}${p.bot.slice(1)})` : p.name
+  return room.players.find((p) => p.id === id)?.name ?? room.scores.find((s) => s.id === id)?.name ?? '?'
 }
 
 /** Hearts left, for games played with lives. */

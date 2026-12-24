@@ -3,18 +3,22 @@ import { billAsDice } from '../shared/games/dollarBillBot'
 import { isLegalRaise, type Bid } from '../shared/games/liarsDice'
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
-import { CountControls, CountOdds } from './CountBid'
-import { GameTable, NextRound } from './GameTable'
+import { BigCount, CountControls, CountOdds } from './CountBid'
+import { counter, popStyle } from './Die'
+import { GameTable, Hand, callMoods, type Verdict } from './GameTable'
 import { Lives, displayName } from './common'
 
 const bidText = (b: Bid) => `${b.qty} × ${b.face}s`
 
-/** A bill's serial number, with the digits that match a bid highlighted. */
-function Bill({ digits, face }: { digits: number[]; face?: number }) {
+/** A bill's serial number, with the digits that match a bid highlighted. `next` numbers them for a reveal. */
+function Bill({ digits, face, next }: { digits: number[]; face?: number; next?: (hit: boolean) => number }) {
   return (
     <span className="bill" role="img" aria-label={`bill ${digits.join(' ')}`}>
       <span className="bill-sign">$</span>
-      {digits.map((d, i) => <span key={i} className={`digit${d === face ? ' hit' : ''}`}>{d}</span>)}
+      {digits.map((d, i) => {
+        const hit = d === face
+        return <span key={i} className={`digit${hit ? ' hit' : ''}${hit && next ? ' pop' : ''}`} style={next && popStyle(next(hit))}>{d}</span>
+      })}
     </span>
   )
 }
@@ -28,21 +32,17 @@ export function BillTable({ state, room, run }: { state: StateMsg; room: RoomVie
   return (
     <GameTable
       game="bill" state={state} room={room} run={run} view={g}
-      head={<>Round {g.round} · {g.totalDigits} digits in play</>}
+      head={<>Round {g.round} · {g.totalDigits} digits</>}
       seat={(p) => ({ out: p.lives === 0, body: <Lives lives={p.lives} of={g.config.lives} /> })}
-      bid={g.bid} bidText={bidText} bidVerb="bids" opening={['open the bidding', 'opens the bidding']}
+      bid={g.bid} bidText={bidText} bidBig={(b) => <BigCount bid={b} />}
+      bidVerb={['says there are', 'say there are']} opening={['open the bidding', 'opens the bidding']}
       odds={g.bid && <CountOdds view={asDice} you={state.you} bid={g.bid} />}
-      reveal={g.lastResult && <Reveal result={g.lastResult} phase={g.phase} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+      verdict={g.lastResult && verdict(g.lastResult, nameOf, state.you)}
+      hand={mine?.length ? <Bill digits={mine} face={g.bid?.face} /> : null}
     >
-      {mine && mine.length > 0 && g.phase === 'bidding' && (
-        <div className="my-hand">
-          <div className="muted small">Your bill</div>
-          <Bill digits={mine} face={g.bid?.face} />
-        </div>
-      )}
       {g.turnPlayerId === state.you && (
         <CountControls
-          bid={g.bid} total={g.totalDigits} faces={DIGITS} faceText={String} bidText={bidText} className="digits"
+          bid={g.bid} total={g.totalDigits} faces={DIGITS} faceNode={String} bidText={bidText} className="digits"
           legalRaise={(prev, next) => isLegalRaise(prev, next, false)}
           odds={(b) => <CountOdds view={asDice} you={state.you} bid={b} label="Chance your bid is true" />}
           liarTitle="The bid is too high. If you're right the bidder loses a life; if not, you do" run={run}
@@ -52,25 +52,22 @@ export function BillTable({ state, room, run }: { state: StateMsg; room: RoomVie
   )
 }
 
-function Reveal({ result: r, phase, nameOf, you, deadline }: { result: BillResult; phase: BillView['phase']; nameOf: (id: string) => string; you: string; deadline: number | null }) {
+function verdict(r: BillResult, nameOf: (id: string) => string, you: string): Verdict {
   const who = (id: string) => (id === you ? 'You' : nameOf(id))
   const isYou = r.loserId === you
-  return (
-    <div className="card reveal">
-      <p>
-        <strong>{who(r.callerId)}</strong> called Liar on {nameOf(r.bid.by)}'s <strong>{bidText(r.bid)}</strong>. There{' '}
-        {r.actualCount === 1 ? 'was' : 'were'} <strong>{r.actualCount}</strong>.{' '}
+  const lied = r.actualCount < r.bid.qty
+  const next = counter()
+  return {
+    word: lied ? 'Liar!' : "It's true!", tone: lied ? 'bad' : 'good', moods: callMoods(lied, r.bid.by, r.callerId),
+    text: (
+      <>
+        {who(r.callerId)} called Liar on {r.bid.by === you ? 'your' : `${nameOf(r.bid.by)}'s`} {bidText(r.bid)}.<br />
+        There {r.actualCount === 1 ? 'was' : 'were'} <strong>{r.actualCount}</strong>.{' '}
         {r.eliminatedId ? `${who(r.loserId)} ${isYou ? 'are' : 'is'} out!` : `${who(r.loserId)} ${isYou ? 'lose' : 'loses'} a life.`}
-      </p>
-      <ul className="hands">
-        {Object.entries(r.hands).filter(([, d]) => d.length).map(([id, digits]) => (
-          <li key={id}>
-            <span className="hand-name">{nameOf(id)}</span>
-            <Bill digits={digits} face={r.bid.face} />
-          </li>
-        ))}
-      </ul>
-      {phase === 'reveal' && <NextRound deadline={deadline} />}
-    </div>
-  )
+      </>
+    ),
+    hands: Object.entries(r.hands).filter(([, d]) => d.length).map(([id, digits]) => (
+      <Hand key={id} name={nameOf(id)}><Bill digits={digits} face={r.bid.face} next={next} /></Hand>
+    )),
+  }
 }

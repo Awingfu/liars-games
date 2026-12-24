@@ -3,19 +3,13 @@ import { MIA, MIA_VALUES, describeMia, miaDice, miaRank, nextAbove, type MiaActi
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { miaOdds } from '../shared/odds'
-import { GameTable, NextRound } from './GameTable'
+import { Die } from './Die'
+import { GameTable, callMoods, type Verdict } from './GameTable'
 import { Lives, OddsLine, displayName, useEzMode } from './common'
 
-const FACE_CHARS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
-
-function Dice({ value, size }: { value: number; size?: 'big' }) {
+function Dice({ value }: { value: number }) {
   const [a, b] = miaDice(value)
-  return (
-    <span className={`dice-row mia-dice${size ? ` ${size}` : ''}`} aria-label={`dice ${a} and ${b}`}>
-      <span className="die">{FACE_CHARS[a]}</span>
-      <span className="die">{FACE_CHARS[b]}</span>
-    </span>
-  )
+  return <span className="mia-dice" aria-label={`dice ${a} and ${b}`}><Die face={a} /><Die face={b} /></span>
 }
 
 const label = (v: number) => (v === MIA ? 'Mia (2-1)' : describeMia(v))
@@ -29,13 +23,15 @@ export function MiaTable({ state, room, run }: { state: StateMsg; room: RoomView
   return (
     <GameTable
       game="mia" state={state} room={room} run={run} view={g}
-      head={<>Round {g.round} · {alive} players left</>}
+      head={<>Round {g.round} · {alive} left in</>}
       seat={(p) => ({ out: p.lives === 0, body: <Lives lives={p.lives} of={g.config.lives} /> })}
-      bid={g.claim} bidText={(c) => label(c.value)} bidVerb="announces" opening={['roll first', 'rolls first']}
+      bid={g.claim} bidText={(c) => label(c.value)} bidShort={(c) => (c.value === MIA ? 'Mia' : miaDice(c.value).join('-'))}
+      bidBig={(c) => <><Dice value={c.value} /><span className="bid-words">{label(c.value)}</span></>}
+      bidVerb={['announces', 'announce']} opening={['roll first', 'rolls first']}
       odds={g.claim && <MiaOdds value={g.claim.value} />}
       waiting={g.hasRolled ? <>{nameOf(g.turnPlayerId)} rolled and is deciding what to announce</> : undefined}
       historyLabel="Announcements"
-      reveal={g.lastResult && <Reveal result={g.lastResult} phase={g.phase} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+      verdict={g.lastResult && verdict(g.lastResult, nameOf, state.you)}
     >
       {myTurn && <Controls view={g} run={run} />}
     </GameTable>
@@ -48,24 +44,24 @@ function Controls({ view: g, run }: { view: MiaView; run: Run }) {
   if (g.rolled === null) {
     if (!g.claim)
       return (
-        <div className="card controls">
-          <div className="row actions"><button className="primary" onClick={() => act({ type: 'roll' })}>Roll the dice</button></div>
+        <div className="controls">
+          <div className="actions"><button className="primary" onClick={() => act({ type: 'roll' })}>Roll the dice</button></div>
         </div>
       )
     if (g.claim.value === MIA)
       return (
-        <div className="card controls">
+        <div className="controls">
           <p className="center">Nothing beats Mia. Do you believe it?</p>
-          <div className="row actions">
+          <div className="actions">
             <button className="primary" onClick={() => act({ type: 'giveUp' })}>Give up (lose 1 life)</button>
             <button className="danger" onClick={() => act({ type: 'call' })}>Liar! (lose 2 if it's real)</button>
           </div>
         </div>
       )
     return (
-      <div className="card controls">
+      <div className="controls">
         <p className="center">Believe {describeMia(g.claim.value)}? Then roll and beat it.</p>
-        <div className="row actions">
+        <div className="actions">
           <button className="primary" onClick={() => act({ type: 'roll' })}>Believe &amp; roll</button>
           <button className="danger" onClick={() => act({ type: 'call' })}>Liar!</button>
         </div>
@@ -83,10 +79,10 @@ function Announce({ rolled, claim, act }: { rolled: number; claim: number | null
   useEffect(() => setPick(beats ? rolled : nextAbove(claim)!), [rolled, claim, beats])
 
   return (
-    <div className="card controls">
-      <div className="my-hand">
-        <div className="muted small">You rolled</div>
-        <Dice value={rolled} size="big" />
+    <div className="controls">
+      <div className="rolled" key={rolled}>
+        <span className="muted">You rolled</span>
+        <Dice value={rolled} />
         <div>{label(rolled)} {beats ? <span className="ok">· beats it</span> : <span className="warn">· not enough, so bluff</span>}</div>
       </div>
       <div className="mia-values">
@@ -97,7 +93,7 @@ function Announce({ rolled, claim, act }: { rolled: number; claim: number | null
         ))}
       </div>
       <MiaOdds value={pick} label="Chance a fair roll is at least this" />
-      <div className="row actions">
+      <div className="actions">
         <button className="primary" onClick={() => act({ type: 'claim', value: pick })}>
           Announce {label(pick)}{pick === rolled ? ' (true)' : ''}
         </button>
@@ -112,27 +108,26 @@ function MiaOdds({ value, label = 'Chance a fair roll is at least this' }: { val
   return ez ? <OddsLine label={label} blind={miaOdds(value)} /> : null
 }
 
-function Reveal({ result: r, phase, nameOf, you, deadline }: { result: MiaResult; phase: MiaView['phase']; nameOf: (id: string) => string; you: string; deadline: number | null }) {
+function verdict(r: MiaResult, nameOf: (id: string) => string, you: string): Verdict {
   const who = (id: string) => (id === you ? 'You' : nameOf(id))
+  const whose = (id: string) => (id === you ? 'your' : `${nameOf(id)}'s`)
   const lose = (id: string) => (id === you ? 'lose' : 'loses')
   const lives = r.livesLost === 1 ? 'a life' : `${r.livesLost} lives`
-  return (
-    <div className="card reveal">
-      {r.kind === 'giveUp' ? (
-        <p>
-          <strong>{who(r.callerId)}</strong> gave up against {nameOf(r.claim.by)}'s Mia and {lose(r.callerId)} a life.
-        </p>
-      ) : (
-        <>
-          <p>
-            <strong>{who(r.callerId)}</strong> called Liar on {nameOf(r.claim.by)}'s <strong>{label(r.claim.value)}</strong>.
-            It was <strong>{label(r.actual!)}</strong>. {who(r.loserId)} {lose(r.loserId)} {lives}.
-          </p>
-          <div className="center"><Dice value={r.actual!} /></div>
-        </>
-      )}
-      {r.eliminatedId && <p className="muted">{who(r.eliminatedId)} {r.eliminatedId === you ? 'are' : 'is'} out.</p>}
-      {phase === 'reveal' && <NextRound deadline={deadline} />}
-    </div>
-  )
+  const out = r.eliminatedId && <> {who(r.eliminatedId)} {r.eliminatedId === you ? 'are' : 'is'} out!</>
+  if (r.actual === null)
+    return {
+      word: 'Gave up!', tone: 'flat', moods: callMoods(false, r.claim.by, r.callerId),
+      text: <>{who(r.callerId)} gave up against {whose(r.claim.by)} Mia and {lose(r.callerId)} a life.{out}</>,
+    }
+  const lied = miaRank(r.actual) < miaRank(r.claim.value)
+  return {
+    word: lied ? 'Liar!' : "It's true!", tone: lied ? 'bad' : 'good', moods: callMoods(lied, r.claim.by, r.callerId),
+    text: (
+      <>
+        {who(r.callerId)} called Liar on {whose(r.claim.by)} {label(r.claim.value)}.<br />
+        It was <strong>{label(r.actual)}</strong>. {who(r.loserId)} {lose(r.loserId)} {lives}.{out}
+      </>
+    ),
+    hands: <li className="under-cup"><Dice value={r.actual} /></li>,
+  }
 }

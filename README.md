@@ -40,7 +40,11 @@ src/shared/protocol.ts          zod schemas for client→server messages, server
 src/server/rooms.ts             RoomManager: lobby, host, ready, timers, reveal pause, cleanup
 src/server/index.ts             Socket.IO wiring, session tokens, rate limit
 src/client/                     React UI (Home → Lobby → Table)
-src/client/GameTable.tsx        table layout every game shares: seats, bid, turn line, reveal, winner, history
+src/client/GameTable.tsx        table layout every game shares: seats, bid, verdict, your controls, winner, history
+src/client/Scene.tsx            the room: characters around a round table, on every screen
+src/client/looks.ts             the cast, and who gets which character
+src/client/CharacterPicker.tsx  change your character in the lobby
+src/client/Die.tsx              dice, and the one-at-a-time pop in a reveal
 ```
 
 ## Design rules
@@ -88,6 +92,8 @@ To add another game: implement `GameEngine`, add it to `constants.ts` and its co
   the table (no hidden dice, cards or rolls) but don't play. In the lobby anyone can switch with **Just watch** /
   **Take a seat**; spectators are left out of the ready check. When the host returns to the lobby, spectators fill
   free seats in arrival order. A room holds up to 20 people in total.
+- **Characters.** Everyone gets a character, and can change its shape, color and accessory in the lobby. The server
+  only stores the choice (`room:look`); the browser remembers it for next time. Bots are always robots.
 - **Scoreboard.** Each room keeps wins and games played per player (bots included) for as long as it exists,
   shown in the lobby and on the game-over card. A game counts once when it ends, for everyone seated at the start,
   including players who forfeited.
@@ -99,7 +105,7 @@ To add another game: implement `GameEngine`, add it to `constants.ts` and its co
 ## Bots
 
 The host can add bots in the lobby (**+ Add bot**, ✕ to remove) and set each one's difficulty, which shows next
-to the bot's name at the table, e.g. "Bot 1 (Hard)". Bots are always ready, count toward the 8-player
+under the bot's name at the table. Bots are always ready, count toward the 8-player
 limit, and can't host; a room closes when its last human leaves. On a bot's turn the server waits 1.2–2.4s, then
 plays the move its strategy picks from `viewFor(state, botId)`, the same redacted view a human gets, so bots
 never see hidden dice or cards. Bot strategies are registered per game in `BOTS` in `rooms.ts`.

@@ -15,7 +15,8 @@ import {
 import type { RoomView, StateMsg } from '../shared/protocol'
 import type { Run } from './App'
 import { pokerOdds } from '../shared/odds'
-import { GameTable, NextRound } from './GameTable'
+import { counter, popStyle } from './Die'
+import { GameTable, Hand, callMoods, type Verdict } from './GameTable'
 import { OddsLine, displayName, useEzMode } from './common'
 
 const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
@@ -71,13 +72,31 @@ const lowestAbove = (bid: Claim | null, type?: Claim['type']) =>
 
 const isRed = (s: Suit) => s === 1 || s === 2
 
-function PlayingCard({ card, hit }: { card: Card; hit?: boolean }) {
+function PlayingCard({ card, hit, order }: { card: Card; hit?: boolean; order?: number }) {
   return (
-    <span className={`card-face${isRed(card.suit) ? ' red' : ''}${hit ? ' hit' : ''}`}>
-      {rankName(card.rank)}
-      {SUITS[card.suit]}
+    <span
+      className={`card-face${isRed(card.suit) ? ' red' : ''}${hit ? ' hit' : ''}${hit && order !== undefined ? ' pop' : ''}`}
+      style={order === undefined ? undefined : popStyle(order)}
+    >
+      <span>{rankName(card.rank)}</span>
+      <span>{SUITS[card.suit]}</span>
     </span>
   )
+}
+
+/** A claim short enough for the plate in front of a player: "2×K", "♠ flush". */
+function shortClaim(c: Claim): string {
+  switch (c.type) {
+    case 'high': return `${rankName(c.rank)} high`
+    case 'pair': return `2×${rankName(c.rank)}`
+    case 'twoPair': return `2×${rankName(c.high)} 2×${rankName(c.low)}`
+    case 'trips': return `3×${rankName(c.rank)}`
+    case 'straight': return `to ${rankName(c.high)}`
+    case 'flush': return `${SUITS[c.suit]} flush`
+    case 'fullHouse': return `3×${rankName(c.trips)} 2×${rankName(c.pair)}`
+    case 'quads': return `4×${rankName(c.rank)}`
+    case 'straightFlush': return `${SUITS[c.suit]} to ${rankName(c.high)}`
+  }
 }
 
 /** Cards that contribute to a claim, for highlighting on reveal. */
@@ -104,28 +123,24 @@ export function PokerTable({ state, room, run }: { state: StateMsg; room: RoomVi
       game="poker" state={state} room={room} run={run} view={g}
       head={
         <>
-          Round {g.round} · {g.totalCards} cards in play · out after {g.config.maxCards}
+          Round {g.round} · {g.totalCards} cards · out after {g.config.maxCards}
           {g.decks > 1 && <> · <span className="two-decks" title="Two decks are shuffled together, so duplicate cards (like two A♠) can appear">🂠🂠 2 decks</span></>}
         </>
       }
       seat={(p) => ({
         out: p.cardCount === 0,
         body: (
-          <div className="seat-dice">
+          <div className="seat-items" aria-label={`${p.cardCount} cards`}>
             {p.cardCount === 0 ? <span className="muted">out</span> : Array.from({ length: p.cardCount }, (_, i) => <span key={i} className="card-back" />)}
           </div>
         ),
       })}
-      bid={g.bid} bidText={(b) => describeClaim(b.claim)} bidVerb="says there's" opening={['open the bidding', 'opens the bidding']}
+      bid={g.bid} bidText={(b) => describeClaim(b.claim)} bidShort={(b) => shortClaim(b.claim)}
+      bidBig={(b) => <span className="bid-words">{describeClaim(b.claim)}</span>} bidVerb={["says there's", "say there's"]} opening={['open the bidding', 'opens the bidding']}
       odds={g.bid && <PokerOdds view={g} you={state.you} claim={g.bid.claim} />}
-      reveal={g.lastResult && <Reveal result={g.lastResult} view={g} nameOf={nameOf} you={state.you} deadline={room.deadline} />}
+      verdict={g.lastResult && verdict(g.lastResult, nameOf, state.you)}
+      hand={me?.hand?.length ? me.hand.map((c, i) => <PlayingCard key={i} card={c} hit={!!g.bid && relevant(g.bid.claim, c)} />) : null}
     >
-      {me?.hand && me.hand.length > 0 && g.phase === 'bidding' && (
-        <div className="my-hand">
-          <div className="muted small">Your cards</div>
-          <div className="dice-row">{me.hand.map((c, i) => <PlayingCard key={i} card={c} hit={!!g.bid && relevant(g.bid.claim, c)} />)}</div>
-        </div>
-      )}
       {myTurn && <ClaimPicker view={g} you={state.you} run={run} />}
     </GameTable>
   )
@@ -141,7 +156,7 @@ function ClaimPicker({ view: g, you, run }: { view: PokerView; you: string; run:
 
   if (!claim) {
     return (
-      <div className="card controls">
+      <div className="controls">
         <p>Nothing beats a royal flush in ♠. Call it!</p>
         <button className="danger" onClick={() => run({ t: 'game:action', action: { type: 'call' } })}>Liar!</button>
       </div>
@@ -154,7 +169,7 @@ function ClaimPicker({ view: g, you, run }: { view: PokerView; you: string; run:
   const typeAvailable = (t: Claim['type']) => !!lowestAbove(current, t)
 
   return (
-    <div className="card controls">
+    <div className="controls">
       <div className="hand-types">
         {CLAIM_TYPES.map((t) => (
           <button key={t} className={claim.type === t ? 'selected' : ''} disabled={!typeAvailable(t)} onClick={() => pickType(t)}>
@@ -184,7 +199,7 @@ function ClaimPicker({ view: g, you, run }: { view: PokerView; you: string; run:
         )
       })}
       {!problem && <PokerOdds view={g} you={you} claim={claim} label="Chance your bid is true" />}
-      <div className="row actions">
+      <div className="actions">
         <button className="primary" disabled={!!problem} onClick={() => run({ t: 'game:action', action: { type: 'bid', claim } })}>
           {problem ?? `Bid ${describeClaim(claim)}`}
         </button>
@@ -206,28 +221,29 @@ function PokerOdds({ view, you, claim, label }: { view: PokerView; you: string; 
   return odds && <OddsLine label={label} blind={odds.blind} withHand={odds.withHand} />
 }
 
-function Reveal({ result: r, view: g, nameOf, you, deadline }: { result: PokerRoundResult; view: PokerView; nameOf: (id: string) => string; you: string; deadline: number | null }) {
+function verdict(r: PokerRoundResult, nameOf: (id: string) => string, you: string): Verdict {
   const who = (id: string) => (id === you ? 'You' : nameOf(id))
   const loser = who(r.loserId)
   const outcome = r.eliminatedId
     ? `${loser} ${r.loserId === you ? 'are' : 'is'} out!`
     : `${loser} ${r.loserId === you ? 'get' : 'gets'} an extra card.`
+  const next = counter()
 
-  return (
-    <div className="card reveal">
-      <p>
-        <strong>{who(r.callerId)}</strong> called Liar on {nameOf(r.bid.by)}'s <strong>{describeClaim(r.bid.claim)}</strong>. It{' '}
-        <strong>{r.existed ? 'was there' : "wasn't there"}</strong>. {outcome}
-      </p>
-      <ul className="hands">
-        {Object.entries(r.hands).filter(([, h]) => h.length).map(([id, hand]) => (
-          <li key={id}>
-            <span className="hand-name">{nameOf(id)}</span>
-            <span className="dice-row">{hand.map((c, i) => <PlayingCard key={i} card={c} hit={relevant(r.bid.claim, c)} />)}</span>
-          </li>
-        ))}
-      </ul>
-      {g.phase === 'reveal' && <NextRound deadline={deadline} />}
-    </div>
-  )
+  return {
+    word: r.existed ? "It's true!" : 'Liar!', tone: r.existed ? 'good' : 'bad', moods: callMoods(!r.existed, r.bid.by, r.callerId),
+    text: (
+      <>
+        {who(r.callerId)} called Liar on {r.bid.by === you ? 'your' : `${nameOf(r.bid.by)}'s`} {describeClaim(r.bid.claim)}.<br />
+        It <strong>{r.existed ? 'was there' : "wasn't there"}</strong>. {outcome}
+      </>
+    ),
+    hands: Object.entries(r.hands).filter(([, h]) => h.length).map(([id, hand]) => (
+      <Hand key={id} name={nameOf(id)}>
+        {hand.map((c, i) => {
+          const hit = relevant(r.bid.claim, c)
+          return <PlayingCard key={i} card={c} hit={hit} order={next(hit)} />
+        })}
+      </Hand>
+    )),
+  }
 }

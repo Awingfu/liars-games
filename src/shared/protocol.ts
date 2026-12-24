@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { GAME_TYPES, type GameType } from './constants'
+import { GAME_TYPES, LOOK_COLORS, LOOK_EXTRAS, LOOK_SHAPES, type GameType } from './constants'
 import type { PlayerId } from './engine'
 import { BOT_LEVELS, type BotLevel } from './games/botStyle'
 import type { BillView } from './games/dollarBill'
@@ -42,6 +42,14 @@ export const RoomSettingsSchema = z.object({
   ezMode: z.boolean().default(false),
 })
 export type RoomSettings = z.infer<typeof RoomSettingsSchema>
+
+/** A character someone put together in the lobby: indexes into the client's shapes and colours. */
+export const LookChoiceSchema = z.object({
+  shape: z.number().int().min(0).max(LOOK_SHAPES - 1),
+  color: z.number().int().min(0).max(LOOK_COLORS - 1),
+  extra: z.enum(LOOK_EXTRAS),
+})
+export type LookChoice = z.infer<typeof LookChoiceSchema>
 
 export const DiceActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('bid'), qty: z.number().int(), face: z.number().int() }),
@@ -98,6 +106,7 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room:settings'), settings: RoomSettingsSchema }),
   z.object({ t: z.literal('room:ready'), ready: z.boolean() }),
   z.object({ t: z.literal('room:spectate'), spectator: z.boolean() }),
+  z.object({ t: z.literal('room:look'), look: LookChoiceSchema }),
   z.object({ t: z.literal('room:addBot'), level: z.enum(BOT_LEVELS).default('normal') }),
   z.object({ t: z.literal('room:removeBot'), id: z.string().max(40) }),
   z.object({ t: z.literal('room:botLevel'), id: z.string().max(40), level: z.enum(BOT_LEVELS) }),
@@ -119,6 +128,8 @@ export interface RoomPlayerView {
   bot: BotLevel | null
   /** Watching, not playing: joined mid-game or the room was full. Takes a seat at the next game if there's room. */
   spectator: boolean
+  /** Their chosen character; null means one is picked for them. */
+  look: LookChoice | null
 }
 
 export interface ScoreView {

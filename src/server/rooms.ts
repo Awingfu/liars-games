@@ -13,6 +13,7 @@ import { miaBotAction } from '../shared/games/miaBot'
 import {
   ACTION_SCHEMAS,
   DEFAULT_SETTINGS,
+  type LookChoice,
   type RoomSettings,
   type RoomView,
   type ScoreView,
@@ -58,6 +59,7 @@ interface RoomPlayer {
   bot: BotLevel | null
   /** Watching instead of playing. */
   spectator: boolean
+  look: LookChoice | null
 }
 
 interface Room {
@@ -115,7 +117,7 @@ export class RoomManager {
       code: room.code,
       hostId: room.hostId,
       status: room.status,
-      players: room.players.map(({ id, name, connected, ready, left, bot, spectator }) => ({ id, name, connected, ready, left, bot, spectator })),
+      players: room.players.map(({ id, name, connected, ready, left, bot, spectator, look }) => ({ id, name, connected, ready, left, bot, spectator, look })),
       settings: room.settings,
       scores: [...room.scores.values()].sort((a, b) => b.wins - a.wins || a.games - b.games || a.name.localeCompare(b.name)),
       deadline: room.deadline,
@@ -135,7 +137,7 @@ export class RoomManager {
       code,
       hostId: playerId,
       status: 'lobby',
-      players: [{ id: playerId, name, connected: true, ready: false, left: false, bot: null, spectator: false }],
+      players: [{ id: playerId, name, connected: true, ready: false, left: false, bot: null, spectator: false, look: null }],
       settings: structuredClone(DEFAULT_SETTINGS),
       playing: null,
       state: null,
@@ -176,7 +178,7 @@ export class RoomManager {
       if (nameTaken) fail(`Someone in this room is already called "${name}". Pick another name.`)
       this.leave(playerId)
       const spectator = room.status !== 'lobby' || this.seated(room).length >= MAX_PLAYERS
-      room.players.push({ id: playerId, name, connected: true, ready: false, left: false, bot: null, spectator })
+      room.players.push({ id: playerId, name, connected: true, ready: false, left: false, bot: null, spectator, look: null })
       this.roomOf.set(playerId, code)
     }
     this.updatePresence(room)
@@ -216,6 +218,13 @@ export class RoomManager {
     this.broadcast(room)
   }
 
+  /** Cosmetic, so it's allowed at any time and doesn't affect who's ready. */
+  setLook(playerId: PlayerId, look: LookChoice) {
+    const room = this.findRoom(playerId) ?? fail('Not in a room')
+    room.players.find((p) => p.id === playerId)!.look = look
+    this.broadcast(room)
+  }
+
   addBot(playerId: PlayerId, level: BotLevel = 'normal') {
     const room = this.hostRoom(playerId)
     if (room.status !== 'lobby') fail('Game already started')
@@ -225,7 +234,7 @@ export class RoomManager {
     let id: PlayerId
     do id = `bot-${randomInt(1e9).toString(36)}`
     while (room.players.some((p) => p.id === id))
-    room.players.push({ id, name: `Bot ${n}`, connected: true, ready: true, left: false, bot: level, spectator: false })
+    room.players.push({ id, name: `Bot ${n}`, connected: true, ready: true, left: false, bot: level, spectator: false, look: null })
     this.broadcast(room)
   }
 
