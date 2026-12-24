@@ -33,6 +33,7 @@ src/shared/games/liarsDice.ts   pure rules: init / apply / nextRound / forfeit /
 src/shared/games/liarsPoker.ts  card version of the same interface
 src/shared/games/mia.ts         Mia (Mäxchen): two dice, lives
 src/shared/games/*Bot.ts        bot strategies; botStyle.ts holds difficulty levels (see Bots)
+src/shared/constants.ts         game list and limits shared with the client (no zod)
 src/shared/protocol.ts          zod schemas for client→server messages, server→client types
 src/server/rooms.ts             RoomManager: lobby, host, ready, timers, reveal pause, cleanup
 src/server/index.ts             Socket.IO wiring, session tokens, rate limit
@@ -67,7 +68,7 @@ with that game's schema from `ACTION_SCHEMAS`.
   (lose 1) or call, but calling a real Mia costs 2 lives. A roll that beats the announcement counts as true.
   Setting: lives (1–6).
 
-To add another game: implement `GameEngine`, add its config/action schemas to `protocol.ts`, register it in
+To add another game: implement `GameEngine`, add it to `constants.ts` and its config/action schemas to `protocol.ts`, register it in
 `ENGINES`, and add a table component routed from `App.tsx`.
 
 ## Rooms

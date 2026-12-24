@@ -1,11 +1,10 @@
 import { z } from 'zod'
+import { GAME_TYPES, type GameType } from './constants'
 import type { PlayerId } from './engine'
 import { BOT_LEVELS, type BotLevel } from './games/botStyle'
 import type { DiceView } from './games/liarsDice'
 import type { MiaView } from './games/mia'
 import type { PokerView } from './games/liarsPoker'
-
-export const MAX_PLAYERS = 8
 
 const Name = z.string().trim().min(1).max(20)
 
@@ -23,10 +22,6 @@ export const PokerConfigSchema = z.object({
 export const MiaConfigSchema = z.object({
   lives: z.number().int().min(1).max(6),
 })
-
-export const GAME_TYPES = ['dice', 'poker', 'mia'] as const
-export type GameType = (typeof GAME_TYPES)[number]
-export const GAME_NAMES: Record<GameType, string> = { dice: "Liar's Dice", poker: "Liar's Poker", mia: 'Mia' }
 
 export const RoomSettingsSchema = z.object({
   game: z.enum(GAME_TYPES),

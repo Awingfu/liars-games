@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { GAME_NAMES, MAX_PLAYERS, type GameType } from '../shared/constants'
 import type { GameEngine, PlayerId, Rng } from '../shared/engine'
 import type { BotLevel } from '../shared/games/botStyle'
 import { liarsDice } from '../shared/games/liarsDice'
@@ -10,9 +11,6 @@ import { miaBotAction } from '../shared/games/miaBot'
 import {
   ACTION_SCHEMAS,
   DEFAULT_SETTINGS,
-  GAME_NAMES,
-  MAX_PLAYERS,
-  type GameType,
   type RoomSettings,
   type RoomView,
   type ScoreView,

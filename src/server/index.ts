@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import path from 'node:path'
+import compression from 'compression'
 import express from 'express'
 import { Server } from 'socket.io'
 import { ClientMsg, type Ack, type SessionMsg, type StateMsg } from '../shared/protocol'
@@ -12,6 +13,10 @@ const app = express()
 app.get('/healthz', (_req, res) => res.send('ok'))
 if (process.env.NODE_ENV === 'production') {
   const dist = path.resolve(import.meta.dirname, '../../dist')
+  app.use(compression())
+  // Vite puts a content hash in these filenames, so they never change.
+  app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }))
+  app.use('/assets', (_req, res) => res.sendStatus(404))
   app.use(express.static(dist))
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')))
 }
