@@ -54,6 +54,8 @@ src/client/GameTable.tsx        table layout every game shares: seats, bid, turn
   seat, hand and all. Names held by connected players are refused.
 - **Timers live on the server.** Turn timeout auto-plays (`timeoutAction`: open with 1×2 or call). If the room has no
   timer, a disconnected player still gets 60s. Abandoned rooms are removed after 10 minutes.
+- **No games without people.** When nobody is connected, not even a spectator, the game pauses. It resumes if someone
+  comes back; if the table has bots, it ends after 2 minutes (checked once a minute).
 - **Nobody gets stuck.** A host who's disconnected for 15s hands the room to another player. Players who are away and
   not ready don't block the start; they watch that game instead.
 

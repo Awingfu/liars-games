@@ -334,6 +334,50 @@ describe('RoomManager leaving and disconnecting', () => {
     expect(view().room!.players.find((p) => p.id === 'cara')!.spectator).toBe(false)
   })
 
+  it('pauses when only bots are left, resumes when someone returns, and ends after 2 minutes', () => {
+    const { rooms, view } = table()
+    rooms.addBot('host')
+    rooms.addBot('host')
+    rooms.start('host')
+    vi.advanceTimersByTime(3_000)
+    rooms.setConnected('host', false)
+    const paused = view().game
+    vi.advanceTimersByTime(90_000)
+    rooms.sweep()
+    expect(view().game).toEqual(paused)
+    expect(view().room!.deadline).toBeNull()
+
+    rooms.setConnected('host', true)
+    vi.advanceTimersByTime(60_000)
+    expect(view().game).not.toEqual(paused)
+
+    rooms.setConnected('host', false)
+    vi.advanceTimersByTime(121_000)
+    rooms.sweep()
+    expect(view().room).toBeNull()
+  })
+
+  it('keeps going while a spectator is watching', () => {
+    const { rooms, code, view } = table()
+    rooms.addBot('host')
+    rooms.addBot('host')
+    rooms.start('host')
+    rooms.join('sam', code, 'Sam')
+    rooms.setConnected('host', false)
+    const before = view('sam').game
+    vi.advanceTimersByTime(60_000)
+    rooms.sweep(Date.now() + 60 * 60_000)
+    expect(view('sam').game).not.toEqual(before)
+  })
+
+  it('a lobby with bots still waits 10 minutes for its host', () => {
+    const { rooms, view } = table()
+    rooms.addBot('host')
+    rooms.setConnected('host', false)
+    rooms.sweep(Date.now() + 9 * 60_000)
+    expect(view().room).not.toBeNull()
+  })
+
   it('cleans up a room when the last connected player leaves', () => {
     const { rooms, view } = table('bob')
     rooms.setConnected('bob', false)

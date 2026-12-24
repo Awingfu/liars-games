@@ -41,6 +41,8 @@ const DISCONNECTED_TURN_MS = 60_000
 /** How long a host can be disconnected (e.g. refreshing) before someone else takes over. */
 const HOST_GRACE_MS = 15_000
 const ABANDONED_ROOM_MS = 10 * 60_000
+/** Same, for a game where only bots are left at the table. */
+const BOTS_ONLY_GAME_MS = 2 * 60_000
 /** Players plus spectators. */
 const MAX_MEMBERS = 20
 
@@ -338,16 +340,22 @@ export class RoomManager {
 
   /** Remove rooms nobody has been connected to for a while. */
   sweep(now = Date.now()) {
-    for (const room of this.rooms.values())
-      if (room.emptySince && now - room.emptySince > ABANDONED_ROOM_MS) this.destroy(room)
+    for (const room of this.rooms.values()) {
+      const botsOnly = room.status === 'playing' && room.players.some((p) => p.bot)
+      if (room.emptySince && now - room.emptySince > (botsOnly ? BOTS_ONLY_GAME_MS : ABANDONED_ROOM_MS)) this.destroy(room)
+    }
   }
 
   // ---- internals ----
 
   /** After anyone connects, disconnects or leaves: track abandonment and a missing host. */
   private updatePresence(room: Room) {
-    if (room.players.every((p) => p.bot || !p.connected)) room.emptySince ??= Date.now()
-    else room.emptySince = null
+    const empty = room.players.every((p) => p.bot || !p.connected)
+    if (empty !== (room.emptySince !== null)) {
+      room.emptySince = empty ? Date.now() : null
+      // Pauses the game when the last human (player or spectator) drops, and resumes it when one is back.
+      this.schedule(room)
+    }
 
     if (room.players.find((p) => p.id === room.hostId)?.connected) {
       if (room.hostTimer) clearTimeout(room.hostTimer)
@@ -380,6 +388,7 @@ export class RoomManager {
     const engine = this.engine(room)
     const phase = engine.phase(s)
     if (phase === 'over') this.recordResult(room)
+    if (room.emptySince !== null) return // paused: nobody is here to play or watch
     if (phase === 'reveal') {
       room.deadline = Date.now() + REVEAL_MS
       room.timer = setTimeout(() => {
